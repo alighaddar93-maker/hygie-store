@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F1D26">
+<meta name="description" content="Gestion de stock Hygie Store — produits, mouvements, ventes et alertes.">
+<title>Hygie Store — Gestion de stock</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hygie Stock">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ NAVIGATION ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand__logo" src="assets/icons/icon-192.png" alt="">
+      <div class="brand__txt">
+        <strong id="brandName">Hygie Store</strong>
+        <span>Gestion de stock</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav__item is-active" data-view="dashboard">
+        <svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6V11h-6v9Zm0-16v5h6V4h-6Z"/></svg>
+        <span>Tableau de bord</span>
+      </button>
+      <button class="nav__item" data-view="products">
+        <svg viewBox="0 0 24 24"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11L12 2Zm0 2.2L5.6 7.4 12 10.6l6.4-3.2L12 4.2ZM5 9.1v7.2l6 3v-7.2l-6-3Zm14 0-6 3v7.2l6-3V9.1Z"/></svg>
+        <span>Produits</span>
+      </button>
+      <button class="nav__item" data-view="movements">
+        <svg viewBox="0 0 24 24"><path d="M7 3 3 7h3v7h2V7h3L7 3Zm10 18 4-4h-3v-7h-2v7h-3l4 4Z"/></svg>
+        <span>Mouvements</span>
+      </button>
+      <button class="nav__item" data-view="sales">
+        <svg viewBox="0 0 24 24"><path d="M7 4h14l-1.5 9h-11L7 4Zm-1.6-2H2v2h2.2l2.6 12.3A2 2 0 0 0 8.8 18H20v-2H9.1l-.3-1.5h11.4L22 2H5.9l-.3-1.2ZM9 19a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm9 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>
+        <span>Ventes</span>
+      </button>
+      <button class="nav__item" data-view="settings">
+        <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 6a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm9-2c0-.5 0-.9-.1-1.4l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2.4-1.4L15.8 3H8.2l-.4 2.3a7.6 7.6 0 0 0-2.4 1.4l-2.3-1-2 3.4 2 1.5a8.5 8.5 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-1c.7.6 1.5 1.1 2.4 1.4l.4 2.3h7.6l.4-2.3c.9-.3 1.7-.8 2.4-1.4l2.3 1 2-3.4-2-1.5c.1-.5.1-.9.1-1.4Z"/></svg>
+        <span>Réglages</span>
+      </button>
+    </nav>
+
+    <div class="sidebar__foot">
+      <span class="dot"></span> Données enregistrées sur cette tablette
+    </div>
+  </aside>
+
+  <!-- ============ CONTENU ============ -->
+  <main class="main">
+
+    <!-- ---------- TABLEAU DE BORD ---------- -->
+    <section class="view is-active" id="view-dashboard">
+      <header class="page">
+        <div>
+          <h1>Tableau de bord</h1>
+          <p class="page__sub" id="todayLabel"></p>
+        </div>
+        <button class="btn btn--primary" data-goto="sales">
+          <svg viewBox="0 0 24 24"><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6Z"/></svg>
+          Nouvelle vente
+        </button>
+      </header>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card__head">
+            <h2>Stock bas</h2>
+            <button class="link" data-goto="products">Voir les produits</button>
+          </div>
+          <div id="lowStockList"></div>
+        </div>
+        <div class="card">
+          <div class="card__head">
+            <h2>Derniers mouvements</h2>
+            <button class="link" data-goto="movements">Tout l'historique</button>
+          </div>
+          <div id="recentMoves"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- PRODUITS ---------- -->
+    <section class="view" id="view-products">
+      <header class="page">
+        <div>
+          <h1>Produits</h1>
+          <p class="page__sub" id="productsCount"></p>
+        </div>
+        <button class="btn btn--primary" id="btnNewProduct">
+          <svg viewBox="0 0 24 24"><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6Z"/></svg>
+          Nouveau produit
+        </button>
+      </header>
+
+      <div class="toolbar">
+        <div class="field field--search">
+          <svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+          <input type="search" id="productSearch" placeholder="Rechercher un produit, une référence…">
+        </div>
+        <select id="categoryFilter" class="select"><option value="">Toutes les catégories</option></select>
+        <select id="stockFilter" class="select">
+          <option value="">Tous les stocks</option>
+          <option value="low">Stock bas</option>
+          <option value="out">Rupture</option>
+        </select>
+      </div>
+
+      <div class="card card--flush">
+        <div class="table-wrap">
+          <table class="table" id="productsTable">
+            <thead>
+              <tr>
+                <th>Produit</th>
+                <th>Catégorie</th>
+                <th class="num">Prix achat</th>
+                <th class="num">Prix vente</th>
+                <th class="num">Stock</th>
+                <th class="right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="productsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- MOUVEMENTS ---------- -->
+    <section class="view" id="view-movements">
+      <header class="page">
+        <div>
+          <h1>Mouvements de stock</h1>
+          <p class="page__sub" id="movementsCount"></p>
+        </div>
+        <div class="page__actions">
+          <button class="btn" id="btnMoveOut">
+            <svg viewBox="0 0 24 24"><path d="M13 5h-2v9H8l4 5 4-5h-3V5Z"/></svg>
+            Sortie
+          </button>
+          <button class="btn btn--primary" id="btnMoveIn">
+            <svg viewBox="0 0 24 24"><path d="M11 19h2v-9h3l-4-5-4 5h3v9Z"/></svg>
+            Entrée
+          </button>
+        </div>
+      </header>
+
+      <div class="toolbar">
+        <div class="field field--search">
+          <svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+          <input type="search" id="moveSearch" placeholder="Rechercher un produit…">
+        </div>
+        <select id="moveTypeFilter" class="select">
+          <option value="">Tous les types</option>
+          <option value="in">Entrées</option>
+          <option value="out">Sorties</option>
+          <option value="sale">Ventes</option>
+          <option value="adjust">Corrections</option>
+        </select>
+        <select id="movePeriodFilter" class="select">
+          <option value="7">7 derniers jours</option>
+          <option value="30" selected>30 derniers jours</option>
+          <option value="90">3 derniers mois</option>
+          <option value="0">Tout</option>
+        </select>
+      </div>
+
+      <div class="card card--flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Produit</th>
+                <th>Type</th>
+                <th class="num">Quantité</th>
+                <th class="num">Valeur</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody id="movementsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- VENTES ---------- -->
+    <section class="view" id="view-sales">
+      <header class="page">
+        <div>
+          <h1>Ventes</h1>
+          <p class="page__sub" id="salesSub"></p>
+        </div>
+        <button class="btn" id="btnSalesHistory">Historique du jour</button>
+      </header>
+
+      <div class="pos">
+        <div class="pos__catalog">
+          <div class="field field--search">
+            <svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+            <input type="search" id="posSearch" placeholder="Rechercher un produit à vendre…">
+          </div>
+          <div class="pos__grid" id="posGrid"></div>
+        </div>
+
+        <aside class="ticket">
+          <div class="ticket__head">
+            <h2>Ticket</h2>
+            <button class="link link--danger" id="btnClearCart">Vider</button>
+          </div>
+          <div class="ticket__items" id="cartItems"></div>
+          <div class="ticket__foot">
+            <div class="ticket__line"><span>Articles</span><strong id="cartCount">0</strong></div>
+            <div class="ticket__total"><span>Total</span><strong id="cartTotal">0</strong></div>
+            <button class="btn btn--primary btn--lg btn--block" id="btnCheckout" disabled>Encaisser</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ---------- RÉGLAGES ---------- -->
+    <section class="view" id="view-settings">
+      <header class="page">
+        <div>
+          <h1>Réglages</h1>
+          <p class="page__sub">Configuration de l'application et sauvegarde des données</p>
+        </div>
+      </header>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card__head"><h2>Boutique</h2></div>
+          <div class="form">
+            <label class="lbl">Nom de la boutique
+              <input class="input" id="setShopName" type="text" placeholder="Hygie Store">
+            </label>
+            <label class="lbl">Devise
+              <input class="input" id="setCurrency" type="text" placeholder="FCFA">
+            </label>
+            <label class="lbl">Seuil d'alerte par défaut
+              <input class="input" id="setMinQty" type="number" min="0" step="1" placeholder="5">
+            </label>
+            <button class="btn btn--primary" id="btnSaveSettings">Enregistrer</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card__head"><h2>Sauvegarde des données</h2></div>
+          <p class="hint">Les données sont stockées uniquement sur cette tablette. Faites une sauvegarde régulièrement et gardez le fichier en lieu sûr.</p>
+          <div class="stack">
+            <button class="btn btn--block" id="btnExportJson">
+              <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2ZM12 3 6 9h4v6h4V9h4l-6-6Z"/></svg>
+              Télécharger une sauvegarde (.json)
+            </button>
+            <button class="btn btn--block" id="btnImportJson">
+              <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2Zm7-3 6-6h-4V5h-4v6H6l6 6Z"/></svg>
+              Restaurer une sauvegarde
+            </button>
+            <button class="btn btn--block" id="btnExportCsv">
+              <svg viewBox="0 0 24 24"><path d="M4 4h16v2H4V4Zm0 5h16v2H4V9Zm0 5h10v2H4v-2Zm0 5h10v2H4v-2Z"/></svg>
+              Exporter les produits (.csv Excel)
+            </button>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card__head"><h2>Démarrage rapide</h2></div>
+          <p class="hint">Charger un jeu de produits d'exemple pour tester l'application. Ceci ajoute des produits, sans supprimer les vôtres.</p>
+          <button class="btn" id="btnSeed">Charger des produits d'exemple</button>
+        </div>
+
+        <div class="card card--danger">
+          <div class="card__head"><h2>Zone sensible</h2></div>
+          <p class="hint">Efface définitivement tous les produits, mouvements et ventes de cette tablette.</p>
+          <button class="btn btn--danger" id="btnReset">Tout effacer</button>
+        </div>
+      </div>
+
+      <p class="version">Hygie Store · Gestion de stock · v1.0 — fonctionne hors connexion</p>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============ MODALE ============ -->
+<div class="modal" id="modal" hidden>
+  <div class="modal__backdrop" data-close></div>
+  <div class="modal__box" role="dialog" aria-modal="true">
+    <div class="modal__head">
+      <h2 id="modalTitle">Titre</h2>
+      <button class="icon-btn" data-close aria-label="Fermer">
+        <svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3 1.4 1.4Z"/></svg>
+      </button>
+    </div>
+    <div class="modal__body" id="modalBody"></div>
+    <div class="modal__foot" id="modalFoot"></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="assets/js/db.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

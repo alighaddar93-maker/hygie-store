@@ -1,0 +1,200 @@
+/* ============================================================
+   Hygie Store — couche de données (IndexedDB)
+   Tout est stocké localement dans la tablette : aucun serveur,
+   aucun compte, aucun abonnement.
+   ============================================================ */
+
+const DB = (() => {
+  const NAME = 'hygie-store';
+  const VERSION = 1;
+  let _db = null;
+
+  function open() {
+    if (_db) return Promise.resolve(_db);
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(NAME, VERSION);
+
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+
+        if (!db.objectStoreNames.contains('products')) {
+          const s = db.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
+          s.createIndex('name', 'name');
+          s.createIndex('category', 'category');
+        }
+        if (!db.objectStoreNames.contains('movements')) {
+          const s = db.createObjectStore('movements', { keyPath: 'id', autoIncrement: true });
+          s.createIndex('date', 'date');
+          s.createIndex('productId', 'productId');
+        }
+        if (!db.objectStoreNames.contains('sales')) {
+          const s = db.createObjectStore('sales', { keyPath: 'id', autoIncrement: true });
+          s.createIndex('date', 'date');
+        }
+        if (!db.objectStoreNames.contains('meta')) {
+          db.createObjectStore('meta', { keyPath: 'key' });
+        }
+      };
+
+      req.onsuccess = () => { _db = req.result; resolve(_db); };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  /* --- primitives --- */
+  function tx(store, mode) {
+    return open().then(db => db.transaction(store, mode).objectStore(store));
+  }
+  function wrap(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  const all = (store) => tx(store, 'readonly').then(s => wrap(s.getAll()));
+  const get = (store, key) => tx(store, 'readonly').then(s => wrap(s.get(key)));
+  const put = (store, value) => tx(store, 'readwrite').then(s => wrap(s.put(value)));
+  const add = (store, value) => tx(store, 'readwrite').then(s => wrap(s.add(value)));
+  const del = (store, key) => tx(store, 'readwrite').then(s => wrap(s.delete(key)));
+  const clear = (store) => tx(store, 'readwrite').then(s => wrap(s.clear()));
+
+  /* --- réglages --- */
+  const DEFAULT_SETTINGS = {
+    shopName: 'Hygie Store',
+    currency: 'FCFA',
+    defaultMinQty: 5
+  };
+
+  async function getSettings() {
+    const row = await get('meta', 'settings');
+    return Object.assign({}, DEFAULT_SETTINGS, row ? row.value : {});
+  }
+  function saveSettings(value) {
+    return put('meta', { key: 'settings', value });
+  }
+
+  /* --- opérations métier --------------------------------------------------
+     Un mouvement et la quantité du produit doivent toujours bouger ensemble :
+     on les écrit dans une seule transaction pour ne jamais désynchroniser.
+     type : 'in' | 'out' | 'sale' | 'adjust'
+  ------------------------------------------------------------------------ */
+  function applyMovement({ productId, type, qty, unitPrice = 0, note = '', saleId = null }) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const t = db.transaction(['products', 'movements'], 'readwrite');
+      const products = t.objectStore('products');
+      const movements = t.objectStore('movements');
+      let newQty = null;
+
+      products.get(productId).onsuccess = (e) => {
+        const p = e.target.result;
+        if (!p) { t.abort(); reject(new Error('Produit introuvable')); return; }
+
+        const delta = (type === 'in') ? qty
+                    : (type === 'adjust') ? (qty - p.qty)
+                    : -qty;
+
+        newQty = Math.max(0, p.qty + delta);
+        p.qty = newQty;
+        p.updatedAt = new Date().toISOString();
+        products.put(p);
+
+        movements.add({
+          productId,
+          productName: p.name,
+          type,
+          qty: Math.abs(type === 'adjust' ? delta : qty),
+          delta,
+          unitPrice,
+          note,
+          saleId,
+          date: new Date().toISOString()
+        });
+      };
+
+      t.oncomplete = () => resolve(newQty);
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error || new Error('Transaction annulée'));
+    }));
+  }
+
+  /* Encaisse une vente : décrémente chaque produit + journalise le ticket. */
+  function checkout(items) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const t = db.transaction(['products', 'movements', 'sales'], 'readwrite');
+      const products = t.objectStore('products');
+      const movements = t.objectStore('movements');
+      const sales = t.objectStore('sales');
+      const date = new Date().toISOString();
+      const total = items.reduce((s, i) => s + i.qty * i.price, 0);
+      let saleId = null;
+
+      sales.add({ date, items, total }).onsuccess = (e) => {
+        saleId = e.target.result;
+
+        items.forEach(item => {
+          products.get(item.productId).onsuccess = (ev) => {
+            const p = ev.target.result;
+            if (!p) return;
+            p.qty = Math.max(0, p.qty - item.qty);
+            p.updatedAt = date;
+            products.put(p);
+            movements.add({
+              productId: item.productId,
+              productName: item.name,
+              type: 'sale',
+              qty: item.qty,
+              delta: -item.qty,
+              unitPrice: item.price,
+              note: 'Vente #' + saleId,
+              saleId,
+              date
+            });
+          };
+        });
+      };
+
+      t.oncomplete = () => resolve({ saleId, total });
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error || new Error('Transaction annulée'));
+    }));
+  }
+
+  /* --- sauvegarde / restauration --- */
+  async function exportAll() {
+    const [products, movements, sales, settings] = await Promise.all([
+      all('products'), all('movements'), all('sales'), getSettings()
+    ]);
+    return {
+      app: 'hygie-store',
+      version: VERSION,
+      exportedAt: new Date().toISOString(),
+      settings, products, movements, sales
+    };
+  }
+
+  async function importAll(data) {
+    if (!data || data.app !== 'hygie-store') {
+      throw new Error("Ce fichier n'est pas une sauvegarde Hygie Store");
+    }
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction(['products', 'movements', 'sales', 'meta'], 'readwrite');
+      ['products', 'movements', 'sales'].forEach(name => {
+        const store = t.objectStore(name);
+        store.clear();
+        (data[name] || []).forEach(row => store.put(row));
+      });
+      if (data.settings) t.objectStore('meta').put({ key: 'settings', value: data.settings });
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+  }
+
+  async function resetAll() {
+    await Promise.all([clear('products'), clear('movements'), clear('sales')]);
+  }
+
+  return { open, all, get, put, add, del, clear, getSettings, saveSettings,
+           applyMovement, checkout, exportAll, importAll, resetAll, DEFAULT_SETTINGS };
+})();

@@ -1,0 +1,19 @@
+{
+  "name": "Hygie Store — Gestion de stock",
+  "short_name": "Hygie Stock",
+  "description": "Gestion de stock, mouvements et ventes pour Hygie Store. Fonctionne hors connexion.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F6F8",
+  "theme_color": "#0F1D26",
+  "lang": "fr",
+  "dir": "ltr",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
