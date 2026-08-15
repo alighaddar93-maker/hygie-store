@@ -169,7 +169,9 @@ assets/js/app.js            logique métier et affichage
 manifest.webmanifest        installation sur l'écran d'accueil
 sw.js                       fonctionnement hors connexion
 server.js                   petit serveur local (Node, sans dépendance)
-tools/make-icons.js         régénère les icônes : node tools/make-icons.js
+assets/icons/logo.jpg       logo officiel Hygie Store (source des icônes)
+tools/make-icons.ps1        régénère les icônes depuis le logo :
+                            powershell -ExecutionPolicy Bypass -File tools\make-icons.ps1
 ```
 
 Aucune bibliothèque externe, aucun `npm install` : le dossier est autonome.
