@@ -38,6 +38,7 @@ Puis ouvrir **http://localhost:4790** dans le navigateur.
 | **Articles** | Catalogue complet : **photo**, nom, **contenance**, code, catégorie, **fournisseur**, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (catégorie / fournisseur / stock bas / rupture) |
 | **Mouvements** | Entrées et sorties de stock avec motif, historique complet filtrable par type et par période |
 | **Ventes** | Caisse tactile : on touche les produits, le ticket se remplit, « Encaisser » décrémente le stock automatiquement |
+| **Rapports** | Bilan **mois par mois** : ce qui a été vendu, chiffre d'affaires, coût d'achat, bénéfice et marge, achats par fournisseur, pertes. Export Excel du mois |
 | **Réglages** | Nom de la boutique, devise, seuil par défaut, sauvegarde / restauration, export Excel |
 
 Les stocks ne peuvent jamais passer sous zéro : une sortie ou une vente
@@ -66,6 +67,32 @@ Parfum Oud Royal          Parfum Oud Royal
 ⚠️ Ne pas confondre avec **Unité de comptage du stock** (pcs, flacon, carton) :
 la contenance dit ce qu'il y a *dans* un article, l'unité dit *comment vous
 comptez* vos quantités.
+
+### Dates des opérations
+
+Chaque entrée, sortie et vente porte une **date modifiable**. Par défaut c'est
+la date du jour, mais vous pouvez la reculer pour saisir une livraison ou une
+vente oubliée : le rapport du bon mois se met à jour automatiquement.
+
+### Prix fournisseur en devise
+
+En plus du prix d'achat en FCFA, chaque article peut porter le **prix payé au
+fournisseur dans sa devise** (€, $, AED, FCFA) — utile pour les imports. Il
+s'affiche sous le nom du fournisseur dans le catalogue.
+
+⚠️ Aucune conversion automatique n'est faite : c'est une information de
+référence. Le **prix d'achat en FCFA** reste ce qui sert aux calculs de
+bénéfice, il faut donc le renseigner aussi.
+
+### Rapports mensuels
+
+Choisissez un mois dans la liste : l'application affiche le chiffre d'affaires,
+le coût des articles vendus, le **bénéfice et la marge**, la liste détaillée de
+ce qui a été vendu (quantité, CA, coût, bénéfice par article), les achats
+regroupés par fournisseur et les pertes.
+
+Le coût est **figé au moment de la vente** : changer un prix d'achat aujourd'hui
+ne fausse pas les bénéfices des mois passés.
 
 ### Photos
 

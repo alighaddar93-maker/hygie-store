@@ -100,11 +100,12 @@ const DB = (() => {
      on les écrit dans une seule transaction pour ne jamais désynchroniser.
      type : 'in' | 'out' | 'sale' | 'adjust'
   ------------------------------------------------------------------------ */
-  function applyMovement({ productId, type, qty, unitPrice = 0, note = '', saleId = null }) {
+  function applyMovement({ productId, type, qty, unitPrice = 0, note = '', saleId = null, date = null }) {
     return open().then(db => new Promise((resolve, reject) => {
       const t = db.transaction(['products', 'movements'], 'readwrite');
       const products = t.objectStore('products');
       const movements = t.objectStore('movements');
+      const when = date || new Date().toISOString();
       let newQty = null;
 
       products.get(productId).onsuccess = (e) => {
@@ -129,7 +130,7 @@ const DB = (() => {
           unitPrice,
           note,
           saleId,
-          date: new Date().toISOString()
+          date: when
         });
       };
 
@@ -140,17 +141,20 @@ const DB = (() => {
   }
 
   /* Encaisse une vente : décrémente chaque produit + journalise le ticket. */
-  function checkout(items) {
+  function checkout(items, when = null) {
     return open().then(db => new Promise((resolve, reject) => {
       const t = db.transaction(['products', 'movements', 'sales'], 'readwrite');
       const products = t.objectStore('products');
       const movements = t.objectStore('movements');
       const sales = t.objectStore('sales');
-      const date = new Date().toISOString();
+      const date = when || new Date().toISOString();
       const total = items.reduce((s, i) => s + i.qty * i.price, 0);
+      // le coût est figé au moment de la vente : le bénéfice reste juste même
+      // si le prix d'achat du produit change plus tard
+      const cost = items.reduce((s, i) => s + i.qty * (i.cost || 0), 0);
       let saleId = null;
 
-      sales.add({ date, items, total }).onsuccess = (e) => {
+      sales.add({ date, items, total, cost }).onsuccess = (e) => {
         saleId = e.target.result;
 
         items.forEach(item => {
@@ -158,7 +162,7 @@ const DB = (() => {
             const p = ev.target.result;
             if (!p) return;
             p.qty = Math.max(0, p.qty - item.qty);
-            p.updatedAt = date;
+            p.updatedAt = new Date().toISOString();
             products.put(p);
             movements.add({
               productId: item.productId,

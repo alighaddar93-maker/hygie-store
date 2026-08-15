@@ -26,6 +26,22 @@ function money(n) {
 }
 function num(n) { return (Number(n) || 0).toLocaleString('fr-FR'); }
 
+/* Devises possibles pour le prix d'achat chez le fournisseur (import). */
+const CURRENCIES = [
+  { code: 'EUR', symbol: '€',   label: 'Euro (€)' },
+  { code: 'USD', symbol: '$',   label: 'Dollar US ($)' },
+  { code: 'AED', symbol: 'AED', label: 'Dirham EAU (AED)' },
+  { code: 'XAF', symbol: 'FCFA', label: 'Franc CFA (FCFA)' }
+];
+
+function supplierMoney(p) {
+  if (!p.supplierPrice) return '';
+  const c = CURRENCIES.find(x => x.code === (p.supplierCurrency || 'EUR')) || CURRENCIES[0];
+  const v = Number(p.supplierPrice);
+  const txt = (Number.isInteger(v) ? v : v.toFixed(2)).toString().replace('.', ',');
+  return c.code === 'USD' ? txt + ' ' + c.symbol : txt + ' ' + c.symbol;
+}
+
 function dateLabel(iso) {
   const d = new Date(iso);
   const today = new Date();
@@ -36,6 +52,29 @@ function dateLabel(iso) {
 }
 function isToday(iso) {
   return new Date(iso).toDateString() === new Date().toDateString();
+}
+
+/* Champs <input type="datetime-local"> : ils travaillent en heure locale
+   sans fuseau, alors que la base stocke de l'ISO UTC. */
+function localNow(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fromLocalInput(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return isNaN(d) ? null : d.toISOString();
+}
+
+const monthKey = (iso) => {
+  const d = new Date(iso);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+};
+function monthLabel(key) {
+  const [y, m] = key.split('-');
+  const s = new Date(Number(y), Number(m) - 1, 1)
+    .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 const MOVE_LABEL = { in: 'Entrée', out: 'Sortie', sale: 'Vente', adjust: 'Correction' };
@@ -172,6 +211,7 @@ async function refresh() {
   renderMovements();
   renderPos();
   renderCart();
+  renderReports();
   fillSettingsForm();
 }
 
@@ -368,7 +408,10 @@ function renderProducts() {
         </div>
       </td>
       <td>${p.category ? `<span class="tag">${esc(p.category)}</span>` : '<span class="t-sub">—</span>'}</td>
-      <td>${p.supplier ? esc(p.supplier) : '<span class="t-sub">—</span>'}</td>
+      <td>
+        ${p.supplier ? esc(p.supplier) : '<span class="t-sub">—</span>'}
+        ${supplierMoney(p) ? `<div class="t-sub"><b class="devise">${esc(supplierMoney(p))}</b></div>` : ''}
+      </td>
       <td class="num">${money(p.purchasePrice)}</td>
       <td class="num">${money(p.salePrice)}</td>
       <td class="num">${stockBadge(p)}</td>
@@ -472,6 +515,140 @@ function renderCart() {
   $('#btnCheckout').disabled = !state.cart.length;
 }
 
+/* ---------- rapports mensuels ---------- */
+
+// Rassemble tout ce qui s'est passé sur un mois donné (clé « 2026-07 »).
+function monthReport(key) {
+  const sales = state.sales.filter(s => monthKey(s.date) === key);
+  const moves = state.movements.filter(m => monthKey(m.date) === key);
+
+  // agrégation des articles vendus
+  const byArticle = new Map();
+  sales.forEach(s => (s.items || []).forEach(i => {
+    const id = i.productId ?? (i.name + '|' + (i.size || ''));
+    const row = byArticle.get(id) || { name: i.name, size: i.size || '', qty: 0, revenue: 0, cost: 0 };
+    row.qty += i.qty;
+    row.revenue += i.qty * i.price;
+    row.cost += i.qty * (i.cost || 0);
+    byArticle.set(id, row);
+  }));
+  const articles = [...byArticle.values()].sort((a, b) => b.revenue - a.revenue);
+
+  const revenue = sales.reduce((s, v) => s + v.total, 0);
+  const cost = articles.reduce((s, a) => s + a.cost, 0);
+
+  // achats (entrées) regroupés par fournisseur
+  const bySupplier = new Map();
+  let purchases = 0;
+  moves.filter(m => m.type === 'in').forEach(m => {
+    const p = state.products.find(x => x.id === m.productId);
+    const name = (p && p.supplier) || 'Fournisseur non précisé';
+    const value = m.qty * (m.unitPrice || 0);
+    purchases += value;
+    const row = bySupplier.get(name) || { name, qty: 0, value: 0 };
+    row.qty += m.qty; row.value += value;
+    bySupplier.set(name, row);
+  });
+
+  const losses = moves.filter(m => m.type === 'out');
+  const lossValue = losses.reduce((s, m) => s + m.qty * (m.unitPrice || 0), 0);
+
+  return {
+    key, sales, articles, revenue, cost, profit: revenue - cost,
+    itemsSold: articles.reduce((s, a) => s + a.qty, 0),
+    purchases, suppliers: [...bySupplier.values()].sort((a, b) => b.value - a.value),
+    losses, lossValue
+  };
+}
+
+function renderReports() {
+  // mois disponibles, du plus récent au plus ancien
+  const keys = [...new Set([
+    ...state.sales.map(s => monthKey(s.date)),
+    ...state.movements.map(m => monthKey(m.date)),
+    monthKey(new Date().toISOString())
+  ])].sort().reverse();
+
+  const sel = $('#reportMonth');
+  const wanted = keys.includes(sel.value) ? sel.value : keys[0];
+  sel.innerHTML = keys.map(k => `<option value="${k}"${k === wanted ? ' selected' : ''}>${esc(monthLabel(k))}</option>`).join('');
+
+  const r = monthReport(wanted);
+  const marge = r.revenue ? Math.round((r.profit / r.revenue) * 100) : 0;
+
+  $('#reportSub').textContent = r.sales.length
+    ? `${r.sales.length} vente${r.sales.length > 1 ? 's' : ''} · ${num(r.itemsSold)} article${r.itemsSold > 1 ? 's' : ''} vendu${r.itemsSold > 1 ? 's' : ''}`
+    : 'Aucune vente sur ce mois';
+
+  $('#reportKpis').innerHTML = [
+    kpi('', `<path d="M7 4h14l-1.5 9h-11L7 4Zm-1.6-2H2v2h2.2l2.6 12.3A2 2 0 0 0 8.8 18H20v-2H9.1l-.3-1.5h11.4L22 2H5.9Z"/>`,
+        money(r.revenue), "Chiffre d'affaires"),
+    kpi('warn', `<path d="M11 19h2v-9h3l-4-5-4 5h3v9Z"/>`,
+        money(r.cost), 'Coût des articles vendus'),
+    kpi('ok', `<path d="M3 17h2v-6H3v6Zm4 0h2V7H7v10Zm4 0h2V4h-2v13Zm4 0h2v-8h-2v8Zm4 0h2v-4h-2v4Z"/>`,
+        money(r.profit), `Bénéfice · marge ${marge} %`),
+    kpi('', `<path d="M11 19h2v-9h3l-4-5-4 5h3v9Z"/>`,
+        money(r.purchases), 'Achats / réapprovisionnements')
+  ].join('');
+
+  $('#reportSalesBody').innerHTML = r.articles.length
+    ? r.articles.map(a => `
+      <tr>
+        <td>
+          <div class="t-name">${esc(a.name)}</div>
+          ${a.size ? `<div class="t-sub"><b class="size">${esc(a.size)}</b></div>` : ''}
+        </td>
+        <td class="num">${num(a.qty)}</td>
+        <td class="num">${money(a.revenue)}</td>
+        <td class="num">${money(a.cost)}</td>
+        <td class="num"><b style="color:${a.revenue - a.cost >= 0 ? 'var(--ok)' : 'var(--danger)'}">${money(a.revenue - a.cost)}</b></td>
+      </tr>`).join('')
+    : `<tr><td colspan="5">${emptyState('Aucune vente', 'Aucune vente enregistrée sur ' + monthLabel(wanted) + '.')}</td></tr>`;
+
+  $('#reportPurchases').innerHTML = r.suppliers.length
+    ? r.suppliers.map(s => `
+      <div class="list__row">
+        <div class="list__main">
+          <div class="list__name">${esc(s.name)}</div>
+          <div class="list__sub">${num(s.qty)} article${s.qty > 1 ? 's' : ''} entré${s.qty > 1 ? 's' : ''} en stock</div>
+        </div>
+        <b>${money(s.value)}</b>
+      </div>`).join('')
+    : emptyState('Aucun achat', 'Aucune entrée de stock sur ce mois.');
+
+  $('#reportLosses').innerHTML = r.losses.length
+    ? r.losses.slice(0, 12).map(m => `
+      <div class="list__row">
+        <div class="list__main">
+          <div class="list__name">${esc(m.productName)}</div>
+          <div class="list__sub">${esc(dateLabel(m.date))}${m.note ? ' · ' + esc(m.note) : ''}</div>
+        </div>
+        <span class="badge badge--out">−${num(m.qty)}</span>
+      </div>`).join('') + `<div class="list__row"><div class="list__main"><b>Valeur totale des sorties</b></div><b>${money(r.lossValue)}</b></div>`
+    : emptyState('Aucune perte', 'Aucune sortie de stock sur ce mois.');
+}
+
+function exportReportCsv() {
+  const r = monthReport($('#reportMonth').value);
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    [`Rapport ${monthLabel(r.key)}`].map(cell).join(';'),
+    '',
+    ['Article', 'Contenance', 'Quantite vendue', 'Chiffre affaires', 'Cout achat', 'Benefice'].map(cell).join(';'),
+    ...r.articles.map(a => [a.name, a.size, a.qty, a.revenue, a.cost, a.revenue - a.cost].map(cell).join(';')),
+    '',
+    ['TOTAL', '', r.itemsSold, r.revenue, r.cost, r.profit].map(cell).join(';'),
+    '',
+    ['Achats par fournisseur'].map(cell).join(';'),
+    ['Fournisseur', 'Articles entres', 'Valeur'].map(cell).join(';'),
+    ...r.suppliers.map(s => [s.name, s.qty, s.value].map(cell).join(';')),
+    '',
+    ['Valeur des sorties / pertes', r.lossValue].map(cell).join(';')
+  ];
+  download(`rapport-${r.key}-hygie-store.csv`, '﻿' + lines.join('\r\n'), 'text/csv');
+  toast('Rapport téléchargé', 'ok');
+}
+
 function fillSettingsForm() {
   $('#setShopName').value = state.settings.shopName;
   $('#setCurrency').value = state.settings.currency;
@@ -537,6 +714,14 @@ function productForm(p = {}) {
       <input class="input" id="fSupplier" type="text" list="supList" value="${esc(p.supplier || '')}" placeholder="Ex : Dubaï Cosmetics">
       <datalist id="supList">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     </label>
+    <label class="lbl">Prix payé au fournisseur
+      <input class="input" id="fSupPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${p.supplierPrice ?? ''}" placeholder="Ex : 18">
+    </label>
+    <label class="lbl">Devise du fournisseur
+      <select class="select" id="fSupCurrency">
+        ${CURRENCIES.map(c => `<option value="${c.code}"${c.code === (p.supplierCurrency || 'EUR') ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
+      </select>
+    </label>
     <label class="lbl">Prix d'achat (${esc(state.settings.currency)})
       <input class="input" id="fBuy" type="number" min="0" step="1" inputmode="decimal" value="${p.purchasePrice ?? 0}">
     </label>
@@ -583,6 +768,8 @@ function openProductModal(product) {
         size: $('#fSize').value.trim(),
         sku: $('#fSku').value.trim(),
         supplier: $('#fSupplier').value.trim(),
+        supplierPrice: Math.max(0, Number($('#fSupPrice').value) || 0),
+        supplierCurrency: $('#fSupCurrency').value,
         category,
         purchasePrice: Math.max(0, Number($('#fBuy').value) || 0),
         salePrice: Math.max(0, Number($('#fSell').value) || 0),
@@ -681,6 +868,9 @@ function openMovementModal(type, presetId) {
         <label class="lbl">Prix unitaire (${esc(state.settings.currency)})
           <input class="input" id="mPrice" type="number" min="0" step="1" inputmode="decimal" value="0">
         </label>
+        <label class="lbl span2">Date de l'opération
+          <input class="input" id="mDate" type="datetime-local" value="${localNow()}">
+        </label>
         <label class="lbl span2">Motif / note
           <input class="input" id="mNote" type="text" placeholder="${isIn ? 'Ex : Livraison fournisseur' : 'Ex : Produit cassé, périmé, offert…'}">
         </label>
@@ -693,12 +883,21 @@ function openMovementModal(type, presetId) {
       if (qty <= 0) { toast('Quantité invalide', 'err'); return; }
       const p = state.products.find(x => x.id === productId);
       if (!isIn && qty > p.qty) { toast(`Stock insuffisant : ${num(p.qty)} disponible(s)`, 'err'); return; }
+      const when = fromLocalInput($('#mDate').value);
 
       await DB.applyMovement({
         productId, type, qty,
         unitPrice: Math.max(0, Number($('#mPrice').value) || 0),
-        note: $('#mNote').value.trim()
+        note: $('#mNote').value.trim(),
+        date: when
       });
+
+      // une opération antidatée tomberait hors du filtre de période :
+      // on élargit l'affichage pour que l'utilisateur la voie bien apparaître
+      const days = Number($('#movePeriodFilter').value);
+      if (when && days && new Date(when).getTime() < Date.now() - days * 864e5) {
+        $('#movePeriodFilter').value = '0';
+      }
       toast(isIn ? 'Entrée enregistrée' : 'Sortie enregistrée', 'ok');
       closeModal();
       await refresh();
@@ -760,12 +959,20 @@ function doCheckout() {
           <span><b>Total (${count} article${count > 1 ? 's' : ''})</b></span>
           <b style="font-size:19px">${money(total)}</b></div>
       </div>
-      <p class="hint" style="margin:14px 0 0">Le stock des produits sera mis à jour automatiquement.</p>`,
+      <label class="lbl" style="margin-top:16px">Date de la vente
+        <input class="input" id="saleDate" type="datetime-local" value="${localNow()}">
+      </label>
+      <p class="hint" style="margin:14px 0 0">Le stock des articles sera mis à jour automatiquement.</p>`,
     submitLabel: 'Confirmer',
     onSubmit: async () => {
-      await DB.checkout(state.cart.map(i => ({
-        productId: i.productId, name: i.name, size: i.size || '', price: i.price, qty: i.qty
-      })));
+      await DB.checkout(state.cart.map(i => {
+        const p = state.products.find(x => x.id === i.productId);
+        return {
+          productId: i.productId, name: i.name, size: i.size || '',
+          price: i.price, qty: i.qty,
+          cost: p ? (p.purchasePrice || 0) : 0   // figé pour le calcul du bénéfice
+        };
+      }), fromLocalInput($('#saleDate').value));
       state.cart = [];
       closeModal();
       toast(`Vente encaissée · ${money(total)}`, 'ok');
@@ -816,10 +1023,12 @@ async function exportJson() {
 }
 
 function exportCsv() {
-  const head = ['Nom', 'Contenance', 'Code', 'Categorie', 'Fournisseur', 'Unite', 'Prix achat', 'Prix vente', 'Stock', 'Seuil alerte', 'Valeur stock'];
+  const head = ['Nom', 'Contenance', 'Code', 'Categorie', 'Fournisseur', 'Prix fournisseur', 'Devise',
+                'Unite', 'Prix achat', 'Prix vente', 'Stock', 'Seuil alerte', 'Valeur stock'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = state.products.map(p => [
-    p.name, p.size, p.sku, p.category, p.supplier, p.unit, p.purchasePrice, p.salePrice, p.qty, p.minQty, p.qty * (p.purchasePrice || 0)
+    p.name, p.size, p.sku, p.category, p.supplier, p.supplierPrice || '', p.supplierPrice ? (p.supplierCurrency || 'EUR') : '',
+    p.unit, p.purchasePrice, p.salePrice, p.qty, p.minQty, p.qty * (p.purchasePrice || 0)
   ].map(cell).join(';'));
   // BOM = accents corrects à l'ouverture dans Excel
   download(`produits-hygie-store-${stamp()}.csv`, '﻿' + [head.map(cell).join(';'), ...lines].join('\r\n'), 'text/csv');
@@ -955,6 +1164,8 @@ function bind() {
     .forEach(s => $(s).addEventListener('input', renderProducts));
   ['#moveSearch', '#moveTypeFilter', '#movePeriodFilter'].forEach(s => $(s).addEventListener('input', renderMovements));
   $('#posSearch').addEventListener('input', renderPos);
+  $('#reportMonth').addEventListener('change', renderReports);
+  $('#btnExportReport').onclick = exportReportCsv;
 
   // actions principales
   $('#btnNewProduct').onclick = () => openProductModal(null);
@@ -1023,7 +1234,7 @@ function bind() {
     toast('Impossible d\'ouvrir la base locale : ' + err.message, 'err');
   }
   const hash = (location.hash || '').replace('#/', '');
-  if (['dashboard', 'products', 'movements', 'sales', 'settings'].includes(hash)) goto(hash);
+  if (['dashboard', 'products', 'movements', 'sales', 'reports', 'settings'].includes(hash)) goto(hash);
 
   // mode hors connexion (ignoré si la page est ouverte en file://)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

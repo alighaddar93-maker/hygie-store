@@ -44,6 +44,10 @@
         <svg viewBox="0 0 24 24"><path d="M7 4h14l-1.5 9h-11L7 4Zm-1.6-2H2v2h2.2l2.6 12.3A2 2 0 0 0 8.8 18H20v-2H9.1l-.3-1.5h11.4L22 2H5.9l-.3-1.2ZM9 19a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm9 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>
         <span>Ventes</span>
       </button>
+      <button class="nav__item" data-view="reports">
+        <svg viewBox="0 0 24 24"><path d="M4 21h16v-2H4v2ZM6 17h3V9H6v8Zm5 0h3V4h-3v13Zm5 0h3v-6h-3v6Z"/></svg>
+        <span>Rapports</span>
+      </button>
       <button class="nav__item" data-view="settings">
         <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 6a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm9-2c0-.5 0-.9-.1-1.4l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2.4-1.4L15.8 3H8.2l-.4 2.3a7.6 7.6 0 0 0-2.4 1.4l-2.3-1-2 3.4 2 1.5a8.5 8.5 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-1c.7.6 1.5 1.1 2.4 1.4l.4 2.3h7.6l.4-2.3c.9-.3 1.7-.8 2.4-1.4l2.3 1 2-3.4-2-1.5c.1-.5.1-.9.1-1.4Z"/></svg>
         <span>Réglages</span>
@@ -235,6 +239,54 @@
             <button class="btn btn--primary btn--lg btn--block" id="btnCheckout" disabled>Encaisser</button>
           </div>
         </aside>
+      </div>
+    </section>
+
+    <!-- ---------- RAPPORTS ---------- -->
+    <section class="view" id="view-reports">
+      <header class="page">
+        <div>
+          <h1>Rapports mensuels</h1>
+          <p class="page__sub" id="reportSub"></p>
+        </div>
+        <div class="page__actions">
+          <select id="reportMonth" class="select"></select>
+          <button class="btn" id="btnExportReport">
+            <svg viewBox="0 0 24 24"><path d="M4 4h16v2H4V4Zm0 5h16v2H4V9Zm0 5h10v2H4v-2Zm0 5h10v2H4v-2Z"/></svg>
+            Exporter
+          </button>
+        </div>
+      </header>
+
+      <div class="kpis" id="reportKpis"></div>
+
+      <div class="card card--flush" style="margin-bottom:18px">
+        <div class="card__head"><h2>Ce que vous avez vendu ce mois-ci</h2></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Article</th>
+                <th class="num">Vendus</th>
+                <th class="num">Chiffre d'affaires</th>
+                <th class="num">Coût d'achat</th>
+                <th class="num">Bénéfice</th>
+              </tr>
+            </thead>
+            <tbody id="reportSalesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card__head"><h2>Achats / entrées du mois</h2></div>
+          <div id="reportPurchases"></div>
+        </div>
+        <div class="card">
+          <div class="card__head"><h2>Sorties et pertes du mois</h2></div>
+          <div id="reportLosses"></div>
+        </div>
       </div>
     </section>
 
