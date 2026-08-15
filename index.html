@@ -30,15 +30,19 @@
     <nav class="nav" id="nav">
       <button class="nav__item is-active" data-view="dashboard">
         <svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6V11h-6v9Zm0-16v5h6V4h-6Z"/></svg>
-        <span>Tableau de bord</span>
+        <span class="nav__long">Tableau de bord</span><span class="nav__short">Accueil</span>
       </button>
       <button class="nav__item" data-view="products">
         <svg viewBox="0 0 24 24"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11L12 2Zm0 2.2L5.6 7.4 12 10.6l6.4-3.2L12 4.2ZM5 9.1v7.2l6 3v-7.2l-6-3Zm14 0-6 3v7.2l6-3V9.1Z"/></svg>
         <span>Articles</span>
       </button>
+      <button class="nav__item" data-view="customers">
+        <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/></svg>
+        <span>Clients</span>
+      </button>
       <button class="nav__item" data-view="movements">
         <svg viewBox="0 0 24 24"><path d="M7 3 3 7h3v7h2V7h3L7 3Zm10 18 4-4h-3v-7h-2v7h-3l4 4Z"/></svg>
-        <span>Mouvements</span>
+        <span class="nav__long">Mouvements</span><span class="nav__short">Stock</span>
       </button>
       <button class="nav__item" data-view="sales">
         <svg viewBox="0 0 24 24"><path d="M7 4h14l-1.5 9h-11L7 4Zm-1.6-2H2v2h2.2l2.6 12.3A2 2 0 0 0 8.8 18H20v-2H9.1l-.3-1.5h11.4L22 2H5.9l-.3-1.2ZM9 19a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm9 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>
@@ -145,6 +149,46 @@
               </tr>
             </thead>
             <tbody id="productsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- CLIENTS ---------- -->
+    <section class="view" id="view-customers">
+      <header class="page">
+        <div>
+          <h1>Clients</h1>
+          <p class="page__sub" id="customersCount"></p>
+        </div>
+        <button class="btn btn--primary" id="btnNewCustomer">
+          <svg viewBox="0 0 24 24"><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6Z"/></svg>
+          Nouveau client
+        </button>
+      </header>
+
+      <div class="toolbar">
+        <div class="field field--search">
+          <svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+          <input type="search" id="customerSearch" placeholder="Rechercher un nom, un code, un téléphone, un Instagram…">
+        </div>
+        <select id="channelFilter" class="select"><option value="">Tous les canaux de commande</option></select>
+      </div>
+
+      <div class="card card--flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Téléphone</th>
+                <th>Commande via</th>
+                <th>Instagram</th>
+                <th class="num">Total acheté</th>
+                <th class="right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="customersBody"></tbody>
           </table>
         </div>
       </div>
@@ -288,6 +332,10 @@
 
       <div class="grid-2">
         <div class="card">
+          <div class="card__head"><h2>Ventes par client</h2></div>
+          <div id="reportCustomers"></div>
+        </div>
+        <div class="card">
           <div class="card__head"><h2>Achats / entrées du mois</h2></div>
           <div id="reportPurchases"></div>
         </div>
@@ -372,9 +420,6 @@
   </main>
 </div>
 
-<!-- Document d'impression : invisible à l'écran, seul visible à l'impression -->
-<div id="printArea" aria-hidden="true"></div>
-
 <!-- ============ MODALE ============ -->
 <div class="modal" id="modal" hidden>
   <div class="modal__backdrop" data-close></div>
@@ -392,6 +437,7 @@
 
 <div class="toasts" id="toasts"></div>
 
+<script src="assets/js/pdf.js"></script>
 <script src="assets/js/db.js"></script>
 <script src="assets/js/app.js"></script>
 </body>

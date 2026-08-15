@@ -1,12 +1,13 @@
 /* Service worker — permet d'utiliser l'application sans connexion internet.
    Stratégie : réseau d'abord (pour avoir les mises à jour), cache en secours. */
 
-const CACHE = 'hygie-store-v6';
+const CACHE = 'hygie-store-v7';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/css/style.css',
+  './assets/js/pdf.js',
   './assets/js/db.js',
   './assets/js/app.js',
   './assets/icons/icon-192.png',

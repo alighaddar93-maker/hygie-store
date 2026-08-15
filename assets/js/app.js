@@ -11,9 +11,13 @@ const state = {
   movements: [],
   sales: [],
   categories: [],
+  customers: [],
   cart: [],           // [{productId, name, price, qty, stock}]
   view: 'dashboard'
 };
+
+/* Canaux par lesquels un client passe commande. */
+const CHANNELS = ['WhatsApp', 'Instagram', 'Facebook', 'Téléphone', 'Sur place', 'Autre'];
 
 /* ---------------- utilitaires ---------------- */
 
@@ -192,9 +196,11 @@ function confirmDialog(title, text, submitLabel, onYes) {
 /* ---------------- chargement / rendu ---------------- */
 
 async function refresh() {
-  const [settings, products, movements, sales, categories] = await Promise.all([
-    DB.getSettings(), DB.all('products'), DB.all('movements'), DB.all('sales'), DB.all('categories')
+  const [settings, products, movements, sales, categories, customers] = await Promise.all([
+    DB.getSettings(), DB.all('products'), DB.all('movements'), DB.all('sales'),
+    DB.all('categories'), DB.all('customers')
   ]);
+  state.customers = customers.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   state.settings = settings;
   state.products = products.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   state.movements = movements.sort((a, b) => b.date.localeCompare(a.date));
@@ -208,6 +214,7 @@ async function refresh() {
   renderCategoryTiles();
   renderCatManager();
   renderProducts();
+  renderCustomers();
   renderMovements();
   renderPos();
   renderCart();
@@ -433,6 +440,135 @@ function renderProducts() {
         : emptyState('Votre catalogue est vide', 'Cliquez sur « Nouveau produit » pour commencer.')}</td></tr>`;
 }
 
+/* ---------- clients ---------- */
+
+// total dépensé par un client, tous mois confondus
+function customerTotal(id) {
+  return state.sales.filter(s => s.customerId === id).reduce((t, s) => t + s.total, 0);
+}
+
+// numéro de téléphone réduit aux chiffres, pour le lien WhatsApp
+const phoneDigits = (p) => String(p || '').replace(/[^\d]/g, '');
+const instaHandle = (i) => String(i || '').trim().replace(/^@/, '');
+
+function renderCustomers() {
+  const q = $('#customerSearch').value.trim().toLowerCase();
+  const chan = $('#channelFilter').value;
+
+  const used = [...new Set(state.customers.map(c => c.channel).filter(Boolean))];
+  $('#channelFilter').innerHTML = '<option value="">Tous les canaux de commande</option>' +
+    CHANNELS.filter(c => used.includes(c)).map(c =>
+      `<option value="${esc(c)}"${c === chan ? ' selected' : ''}>${esc(c)}</option>`).join('');
+
+  const rows = state.customers.filter(c => {
+    if (chan && c.channel !== chan) return false;
+    if (!q) return true;
+    return [c.name, c.code, c.phone, c.instagram, c.note]
+      .some(v => String(v || '').toLowerCase().includes(q));
+  });
+
+  $('#customersCount').textContent = state.customers.length
+    ? `${rows.length} client${rows.length > 1 ? 's' : ''} sur ${state.customers.length}`
+    : 'Aucun client enregistré';
+
+  $('#customersBody').innerHTML = rows.length ? rows.map(c => {
+    const tel = phoneDigits(c.phone);
+    const ig = instaHandle(c.instagram);
+    return `
+    <tr>
+      <td>
+        <div class="t-name">${esc(c.name)}</div>
+        ${c.code ? `<div class="t-sub">Code ${esc(c.code)}</div>` : ''}
+      </td>
+      <td>
+        ${c.phone ? esc(c.phone) : '<span class="t-sub">—</span>'}
+        ${tel ? `<div class="t-sub"><a class="lnk" href="https://wa.me/${tel}" target="_blank" rel="noopener">Ouvrir WhatsApp</a></div>` : ''}
+      </td>
+      <td>${c.channel ? `<span class="tag">${esc(c.channel)}</span>` : '<span class="t-sub">—</span>'}</td>
+      <td>${ig ? `<a class="lnk" href="https://instagram.com/${encodeURIComponent(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>` : '<span class="t-sub">—</span>'}</td>
+      <td class="num">${money(customerTotal(c.id))}</td>
+      <td class="right">
+        <span class="row-actions">
+          <button class="icon-btn" title="Modifier" data-cust-edit="${c.id}">
+            <svg viewBox="0 0 24 24"><path d="M3 17.2V21h3.8L17.8 10 14 6.2 3 17.2ZM20.7 7.1a1 1 0 0 0 0-1.4l-2.4-2.4a1 1 0 0 0-1.4 0L15 5.2 18.8 9l1.9-1.9Z"/></svg></button>
+          <button class="icon-btn icon-btn--danger" title="Supprimer" data-cust-del="${c.id}">
+            <svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12ZM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4Z"/></svg></button>
+        </span>
+      </td>
+    </tr>`;
+  }).join('')
+    : `<tr><td colspan="6">${state.customers.length
+        ? emptyState('Aucun résultat', 'Modifiez la recherche ou le filtre.')
+        : emptyState('Aucun client', 'Cliquez sur « Nouveau client » pour commencer votre fichier clients.')}</td></tr>`;
+}
+
+// propose CLI-001, CLI-002… en repartant du plus grand déjà utilisé
+function nextCustomerCode() {
+  const nums = state.customers
+    .map(c => /^CLI-(\d+)$/i.exec(c.code || ''))
+    .filter(Boolean).map(m => Number(m[1]));
+  const next = (nums.length ? Math.max(...nums) : 0) + 1;
+  return 'CLI-' + String(next).padStart(3, '0');
+}
+
+function openCustomerModal(cust) {
+  const editing = !!cust;
+  const c = cust || {};
+  openModal({
+    title: editing ? 'Modifier le client' : 'Nouveau client',
+    body: `
+      <div class="grid-form">
+        <label class="lbl span2">Nom du client *
+          <input class="input" id="cuName" type="text" value="${esc(c.name || '')}" placeholder="Ex : Marie Ndong">
+        </label>
+        <label class="lbl">Code client
+          <input class="input" id="cuCode" type="text" value="${esc(c.code || nextCustomerCode())}">
+        </label>
+        <label class="lbl">Téléphone
+          <input class="input" id="cuPhone" type="tel" inputmode="tel" value="${esc(c.phone || '')}" placeholder="Ex : 241 06 12 34 56">
+        </label>
+        <label class="lbl">Commande via
+          <select class="select" id="cuChannel">
+            <option value="">— Non précisé —</option>
+            ${CHANNELS.map(ch => `<option value="${esc(ch)}"${ch === (c.channel || '') ? ' selected' : ''}>${esc(ch)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="lbl">Compte Instagram
+          <input class="input" id="cuInsta" type="text" value="${esc(c.instagram || '')}" placeholder="Ex : @marie.ndong">
+        </label>
+        <label class="lbl span2">Note
+          <input class="input" id="cuNote" type="text" value="${esc(c.note || '')}" placeholder="Ex : livraison quartier Glass, paie à la livraison">
+        </label>
+      </div>`,
+    submitLabel: editing ? 'Enregistrer' : 'Ajouter le client',
+    onSubmit: async () => {
+      const name = $('#cuName').value.trim();
+      if (!name) { toast('Le nom du client est obligatoire', 'err'); $('#cuName').focus(); return; }
+      const code = $('#cuCode').value.trim();
+      if (code && state.customers.some(x => (x.code || '').toLowerCase() === code.toLowerCase()
+                                            && (!editing || x.id !== cust.id))) {
+        toast('Ce code client est déjà utilisé', 'err'); return;
+      }
+
+      const data = {
+        name, code,
+        phone: $('#cuPhone').value.trim(),
+        channel: $('#cuChannel').value,
+        instagram: instaHandle($('#cuInsta').value),
+        note: $('#cuNote').value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      if (editing) await DB.put('customers', { ...cust, ...data });
+      else await DB.add('customers', { ...data, createdAt: new Date().toISOString() });
+
+      toast(editing ? 'Client modifié' : 'Client ajouté', 'ok');
+      closeModal();
+      await refresh();
+    }
+  });
+}
+
 /* ---------- mouvements ---------- */
 function renderMovements() {
   const q = $('#moveSearch').value.trim().toLowerCase();
@@ -550,6 +686,16 @@ function monthReport(key) {
     bySupplier.set(name, row);
   });
 
+  // ventes regroupées par client
+  const byCustomer = new Map();
+  sales.forEach(s => {
+    const name = s.customerName || 'Client de passage';
+    const row = byCustomer.get(name) || { name, channel: s.customerChannel || '', count: 0, total: 0 };
+    row.count++; row.total += s.total;
+    if (!row.channel && s.customerChannel) row.channel = s.customerChannel;
+    byCustomer.set(name, row);
+  });
+
   const losses = moves.filter(m => m.type === 'out');
   const lossValue = losses.reduce((s, m) => s + m.qty * (m.unitPrice || 0), 0);
 
@@ -557,6 +703,7 @@ function monthReport(key) {
     key, sales, articles, revenue, cost, profit: revenue - cost,
     itemsSold: articles.reduce((s, a) => s + a.qty, 0),
     purchases, suppliers: [...bySupplier.values()].sort((a, b) => b.value - a.value),
+    customers: [...byCustomer.values()].sort((a, b) => b.total - a.total),
     losses, lossValue
   };
 }
@@ -605,6 +752,17 @@ function renderReports() {
       </tr>`).join('')
     : `<tr><td colspan="5">${emptyState('Aucune vente', 'Aucune vente enregistrée sur ' + monthLabel(wanted) + '.')}</td></tr>`;
 
+  $('#reportCustomers').innerHTML = r.customers.length
+    ? r.customers.map(c => `
+      <div class="list__row">
+        <div class="list__main">
+          <div class="list__name">${esc(c.name)}</div>
+          <div class="list__sub">${c.count} vente${c.count > 1 ? 's' : ''}${c.channel ? ' · ' + esc(c.channel) : ''}</div>
+        </div>
+        <b>${money(c.total)}</b>
+      </div>`).join('')
+    : emptyState('Aucune vente', 'Aucune vente enregistrée sur ce mois.');
+
   $('#reportPurchases').innerHTML = r.suppliers.length
     ? r.suppliers.map(s => `
       <div class="list__row">
@@ -649,100 +807,199 @@ function exportReportCsv() {
   toast('Rapport téléchargé', 'ok');
 }
 
-/* ---------- rapport imprimable / PDF ----------
-   Le document est construit dans #printArea, invisible à l'écran et seul
-   visible à l'impression. La tablette peut l'envoyer à une imprimante ou
-   choisir « Enregistrer au format PDF » dans la même fenêtre.
------------------------------------------------------------------------- */
-function buildPrintReport(key) {
+/* Fabrique un vrai fichier PDF (A4, plusieurs pages si besoin).
+   window.print() étant inopérant dans une application installée sur Android,
+   on n'en dépend plus du tout. */
+function reportPdfBlob(key) {
   const r = monthReport(key);
   const marge = r.revenue ? Math.round((r.profit / r.revenue) * 100) : 0;
-  const edite = new Date().toLocaleDateString('fr-FR',
-    { day: '2-digit', month: 'long', year: 'numeric' }) + ' à ' +
-    new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const doc = PDF.create();
 
-  const kpi = (label, value, strong) =>
-    `<div class="pr-kpi${strong ? ' pr-kpi--strong' : ''}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const M = 40, RIGHT = PDF.WIDTH - M, BOTTOM = PDF.HEIGHT - 55;
+  let y = 0, page = 1;
 
-  const ventes = r.articles.length ? `
-    <table class="pr-table">
-      <thead><tr>
-        <th>Article</th><th class="num">Vendus</th>
-        <th class="num">Chiffre d'affaires</th><th class="num">Coût d'achat</th><th class="num">Bénéfice</th>
-      </tr></thead>
-      <tbody>
-        ${r.articles.map(a => `<tr>
-          <td>${esc(a.name)}${a.size ? `<div class="pr-sub">${esc(a.size)}</div>` : ''}</td>
-          <td class="num">${num(a.qty)}</td>
-          <td class="num">${money(a.revenue)}</td>
-          <td class="num">${money(a.cost)}</td>
-          <td class="num">${money(a.revenue - a.cost)}</td>
-        </tr>`).join('')}
-      </tbody>
-      <tfoot><tr>
-        <td>TOTAL</td><td class="num">${num(r.itemsSold)}</td>
-        <td class="num">${money(r.revenue)}</td><td class="num">${money(r.cost)}</td>
-        <td class="num">${money(r.profit)}</td>
-      </tr></tfoot>
-    </table>`
-    : `<p class="pr-empty">Aucune vente enregistrée sur ce mois.</p>`;
+  const pageHeader = () => {
+    y = M;
+    doc.text(state.settings.shopName, M, y + 13, { size: 17, bold: true });
+    doc.text('Rapport mensuel — ' + monthLabel(key), M, y + 30, { size: 11.5 });
+    doc.text('Édité le ' + new Date().toLocaleDateString('fr-FR',
+      { day: '2-digit', month: 'long', year: 'numeric' }), RIGHT, y + 12, { size: 8.5, align: 'right', gray: 0.35 });
+    doc.text(`${r.sales.length} vente${r.sales.length > 1 ? 's' : ''} · ${num(r.itemsSold)} article${r.itemsSold > 1 ? 's' : ''}`,
+      RIGHT, y + 24, { size: 8.5, align: 'right', gray: 0.35 });
+    y += 40;
+    doc.line(M, y, RIGHT, y, 1.4);
+    y += 22;
+  };
 
-  const achats = r.suppliers.length ? `
-    <table class="pr-table">
-      <thead><tr><th>Fournisseur</th><th class="num">Articles entrés</th><th class="num">Valeur</th></tr></thead>
-      <tbody>${r.suppliers.map(s => `<tr>
-        <td>${esc(s.name)}</td><td class="num">${num(s.qty)}</td><td class="num">${money(s.value)}</td>
-      </tr>`).join('')}</tbody>
-      <tfoot><tr><td>TOTAL</td><td class="num"></td><td class="num">${money(r.purchases)}</td></tr></tfoot>
-    </table>`
-    : `<p class="pr-empty">Aucune entrée de stock sur ce mois.</p>`;
+  const pageFooter = () => {
+    doc.line(M, BOTTOM + 14, RIGHT, BOTTOM + 14, 0.5, 0.6);
+    doc.text(state.settings.shopName + ' — rapport de gestion de stock', M, BOTTOM + 26, { size: 8, gray: 0.4 });
+    doc.text('Page ' + page, RIGHT, BOTTOM + 26, { size: 8, align: 'right', gray: 0.4 });
+  };
 
-  const pertes = r.losses.length ? `
-    <table class="pr-table">
-      <thead><tr><th>Date</th><th>Article</th><th class="num">Quantité</th><th>Motif</th></tr></thead>
-      <tbody>${r.losses.map(m => `<tr>
-        <td>${esc(new Date(m.date).toLocaleDateString('fr-FR'))}</td>
-        <td>${esc(m.productName)}</td>
-        <td class="num">−${num(m.qty)}</td>
-        <td>${esc(m.note || '—')}</td>
-      </tr>`).join('')}</tbody>
-      <tfoot><tr><td>TOTAL</td><td></td><td class="num"></td><td>${money(r.lossValue)}</td></tr></tfoot>
-    </table>`
-    : `<p class="pr-empty">Aucune sortie de stock sur ce mois.</p>`;
+  // saute à la page suivante si le bloc à venir ne tient plus
+  const need = (h) => {
+    if (y + h <= BOTTOM) return;
+    pageFooter();
+    doc.newPage();
+    page++;
+    pageHeader();
+  };
 
-  return `
-    <div class="pr-head">
-      <div>
-        <div class="pr-shop">${esc(state.settings.shopName)}</div>
-        <div class="pr-title">Rapport mensuel — ${esc(monthLabel(key))}</div>
-      </div>
-      <div class="pr-meta">Édité le ${esc(edite)}<br>${r.sales.length} vente${r.sales.length > 1 ? 's' : ''} · ${num(r.itemsSold)} article${r.itemsSold > 1 ? 's' : ''}</div>
-    </div>
+  pageHeader();
 
-    <div class="pr-kpis">
-      ${kpi("Chiffre d'affaires", money(r.revenue))}
-      ${kpi('Coût des articles vendus', money(r.cost))}
-      ${kpi(`Bénéfice (marge ${marge} %)`, money(r.profit), true)}
-      ${kpi('Achats du mois', money(r.purchases))}
-    </div>
+  // --- chiffres clés, en quatre cadres
+  const boxW = (RIGHT - M - 3 * 8) / 4;
+  [['Chiffre d\'affaires', money(r.revenue), false],
+   ['Coût articles vendus', money(r.cost), false],
+   [`Bénéfice · marge ${marge} %`, money(r.profit), true],
+   ['Achats du mois', money(r.purchases), false]
+  ].forEach(([label, value, strong], i) => {
+    const x = M + i * (boxW + 8);
+    doc.rect(x, y, boxW, 42, { stroke: strong ? 0 : 0.55, width: strong ? 1.4 : 0.7 });
+    doc.text(doc.clip(label.toUpperCase(), boxW - 12, 6.8, false), x + 6, y + 14, { size: 6.8, gray: 0.35 });
+    doc.text(doc.clip(value, boxW - 12, 11.5, true), x + 6, y + 31, { size: 11.5, bold: true });
+  });
+  y += 62;
 
-    <div class="pr-section"><h2>Détail des ventes</h2>${ventes}</div>
-    <div class="pr-section"><h2>Achats par fournisseur</h2>${achats}</div>
-    <div class="pr-section"><h2>Sorties et pertes</h2>${pertes}</div>
+  // --- rendu générique d'un tableau, avec report d'en-tête sur chaque page
+  const table = (title, cols, rows, footRow) => {
+    need(60);
+    doc.text(title, M, y, { size: 10.5, bold: true });
+    y += 5;
+    doc.line(M, y, RIGHT, y, 0.8);
+    y += 14;
 
-    <div class="pr-foot">
-      <span>${esc(state.settings.shopName)} — rapport de gestion de stock</span>
-      <span>${esc(monthLabel(key))}</span>
-    </div>`;
+    const head = () => {
+      cols.forEach(c => doc.text(c.label.toUpperCase(), c.align === 'right' ? c.x : c.x, y,
+        { size: 6.8, bold: true, align: c.align || 'left', gray: 0.3 }));
+      y += 5;
+      doc.line(M, y, RIGHT, y, 0.5, 0.4);
+      y += 13;
+    };
+    head();
+
+    if (!rows.length) {
+      doc.text('Aucune donnée sur ce mois.', M, y, { size: 9, gray: 0.45 });
+      y += 22;
+      return;
+    }
+
+    rows.forEach(row => {
+      const tall = row.some(c => c && c.sub);
+      if (y + (tall ? 22 : 15) > BOTTOM) { need(999); head(); }
+      cols.forEach((c, i) => {
+        const cell = row[i] || {};
+        const txt = String(cell.text ?? '');
+        const maxW = c.width || 120;
+        doc.text(doc.clip(txt, maxW, 9, !!cell.bold), c.x, y, { size: 9, align: c.align || 'left', bold: !!cell.bold });
+        if (cell.sub) doc.text(doc.clip(cell.sub, maxW, 7.5, false), c.x, y + 10, { size: 7.5, gray: 0.45, align: c.align || 'left' });
+      });
+      y += tall ? 21 : 15;
+      doc.line(M, y - 6, RIGHT, y - 6, 0.3, 0.8);
+    });
+
+    if (footRow) {
+      if (y + 20 > BOTTOM) { need(999); head(); }
+      doc.line(M, y - 6, RIGHT, y - 6, 1.1);
+      y += 4;
+      cols.forEach((c, i) => {
+        const cell = footRow[i] || {};
+        doc.text(doc.clip(String(cell.text ?? ''), c.width || 120, 9.5, true), c.x, y,
+          { size: 9.5, bold: true, align: c.align || 'left' });
+      });
+      y += 16;
+    }
+    y += 16;
+  };
+
+  // --- détail des ventes
+  table('DÉTAIL DES VENTES',
+    [{ label: 'Article', x: M, width: 200 },
+     { label: 'Vendus', x: 330, align: 'right', width: 50 },
+     { label: "Chiffre d'affaires", x: 410, align: 'right', width: 75 },
+     { label: "Coût d'achat", x: 480, align: 'right', width: 65 },
+     { label: 'Bénéfice', x: RIGHT, align: 'right', width: 70 }],
+    r.articles.map(a => [
+      { text: a.name, sub: a.size }, { text: num(a.qty) },
+      { text: money(a.revenue) }, { text: money(a.cost) }, { text: money(a.revenue - a.cost) }
+    ]),
+    [{ text: 'TOTAL' }, { text: num(r.itemsSold) }, { text: money(r.revenue) },
+     { text: money(r.cost) }, { text: money(r.profit) }]);
+
+  // --- ventes par client
+  table('VENTES PAR CLIENT',
+    [{ label: 'Client', x: M, width: 230 },
+     { label: 'Commande via', x: 300, width: 110 },
+     { label: 'Ventes', x: 450, align: 'right', width: 50 },
+     { label: 'Total', x: RIGHT, align: 'right', width: 80 }],
+    r.customers.map(c => [
+      { text: c.name }, { text: c.channel || '—' }, { text: num(c.count) }, { text: money(c.total) }
+    ]),
+    [{ text: 'TOTAL' }, { text: '' }, { text: num(r.sales.length) }, { text: money(r.revenue) }]);
+
+  // --- achats par fournisseur
+  table('ACHATS PAR FOURNISSEUR',
+    [{ label: 'Fournisseur', x: M, width: 280 },
+     { label: 'Articles entrés', x: 430, align: 'right', width: 80 },
+     { label: 'Valeur', x: RIGHT, align: 'right', width: 90 }],
+    r.suppliers.map(s => [{ text: s.name }, { text: num(s.qty) }, { text: money(s.value) }]),
+    [{ text: 'TOTAL' }, { text: '' }, { text: money(r.purchases) }]);
+
+  // --- sorties et pertes
+  table('SORTIES ET PERTES',
+    [{ label: 'Date', x: M, width: 70 },
+     { label: 'Article', x: 120, width: 190 },
+     { label: 'Quantité', x: 360, align: 'right', width: 55 },
+     { label: 'Motif', x: 380, width: 175 }],
+    r.losses.map(m => [
+      { text: new Date(m.date).toLocaleDateString('fr-FR') },
+      { text: m.productName },
+      { text: '−' + num(m.qty) },
+      { text: m.note || '—' }
+    ]),
+    r.losses.length ? [{ text: 'TOTAL' }, { text: '' }, { text: '' }, { text: money(r.lossValue) }] : null);
+
+  pageFooter();
+  return doc.blob();
 }
 
-function printReport(asPdf) {
+function downloadReportPdf() {
+  const key = $('#reportMonth').value;
+  if (!key) { toast('Aucun mois à exporter', 'err'); return; }
+  try {
+    const url = URL.createObjectURL(reportPdfBlob(key));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rapport-${key}-${state.settings.shopName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('PDF téléchargé', 'ok');
+  } catch (err) {
+    toast('PDF impossible : ' + err.message, 'err');
+  }
+}
+
+/* Impression : on ouvre le PDF dans un onglet (le lecteur PDF de la tablette
+   a son propre bouton Imprimer). Si le navigateur bloque l'ouverture, on
+   retombe sur le téléchargement du fichier. */
+function printReport() {
   const key = $('#reportMonth').value;
   if (!key) { toast('Aucun mois à imprimer', 'err'); return; }
-  $('#printArea').innerHTML = buildPrintReport(key);
-  if (asPdf) toast('Choisissez « Enregistrer au format PDF » comme destination');
-  // laisse le temps au navigateur d'appliquer la mise en page avant d'ouvrir la fenêtre
-  setTimeout(() => window.print(), asPdf ? 700 : 120);
+  try {
+    const url = URL.createObjectURL(reportPdfBlob(key));
+    const win = window.open(url, '_blank');
+    if (win) {
+      toast('Utilisez le bouton Imprimer du lecteur PDF');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } else {
+      URL.revokeObjectURL(url);
+      downloadReportPdf();
+      toast('Ouvrez le PDF téléchargé puis imprimez-le');
+    }
+  } catch (err) {
+    toast('Impression impossible : ' + err.message, 'err');
+  }
 }
 
 function fillSettingsForm() {
@@ -1055,9 +1312,17 @@ function doCheckout() {
           <span><b>Total (${count} article${count > 1 ? 's' : ''})</b></span>
           <b style="font-size:19px">${money(total)}</b></div>
       </div>
-      <label class="lbl" style="margin-top:16px">Date de la vente
-        <input class="input" id="saleDate" type="datetime-local" value="${localNow()}">
-      </label>
+      <div class="grid-form" style="margin-top:16px">
+        <label class="lbl">Client
+          <select class="select" id="saleCustomer">
+            <option value="">Client de passage</option>
+            ${state.customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.code ? ' — ' + esc(c.code) : ''}</option>`).join('')}
+          </select>
+        </label>
+        <label class="lbl">Date de la vente
+          <input class="input" id="saleDate" type="datetime-local" value="${localNow()}">
+        </label>
+      </div>
       <p class="hint" style="margin:14px 0 0">Le stock des articles sera mis à jour automatiquement.</p>`,
     submitLabel: 'Confirmer',
     onSubmit: async () => {
@@ -1068,7 +1333,8 @@ function doCheckout() {
           price: i.price, qty: i.qty,
           cost: p ? (p.purchasePrice || 0) : 0   // figé pour le calcul du bénéfice
         };
-      }), fromLocalInput($('#saleDate').value));
+      }), fromLocalInput($('#saleDate').value),
+         state.customers.find(c => String(c.id) === $('#saleCustomer').value) || null);
       state.cart = [];
       closeModal();
       toast(`Vente encaissée · ${money(total)}`, 'ok');
@@ -1085,7 +1351,8 @@ function showSalesHistory() {
       <div class="stack">
         ${today.map(s => `<div class="summary">
           <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:6px">
-            <b>Vente #${s.id}</b><span>${esc(new Date(s.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</span>
+            <b>Vente #${s.id}${s.customerName ? ' — ' + esc(s.customerName) : ''}</b>
+            <span>${esc(new Date(s.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</span>
           </div>
           ${s.items.map(i => `<div style="display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13.5px">
             <span>${esc(i.name)}${i.size ? ' ' + esc(i.size) : ''} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
@@ -1220,6 +1487,20 @@ function bind() {
       return openModal({ title: p.name, body: `<img class="lightbox" src="${p.photo}" alt="${esc(p.name)}">` });
     }
 
+    // clients
+    const cuEdit = t.closest('[data-cust-edit]');
+    if (cuEdit) return openCustomerModal(state.customers.find(c => c.id === Number(cuEdit.dataset.custEdit)));
+    const cuDel = t.closest('[data-cust-del]');
+    if (cuDel) {
+      const c = state.customers.find(x => x.id === Number(cuDel.dataset.custDel));
+      const n = state.sales.filter(s => s.customerId === c.id).length;
+      return confirmDialog('Supprimer le client',
+        n ? `« ${c.name} » sera supprimé de votre fichier. Ses ${n} vente${n > 1 ? 's' : ''} restent dans l'historique et dans les rapports.`
+          : `« ${c.name} » sera supprimé de votre fichier clients.`,
+        'Supprimer',
+        async () => { await DB.del('customers', c.id); toast('Client supprimé', 'ok'); await refresh(); });
+    }
+
     // catégories
     const tile = t.closest('[data-cat]');
     if (tile) return showCategory(tile.dataset.cat);
@@ -1262,8 +1543,12 @@ function bind() {
   $('#posSearch').addEventListener('input', renderPos);
   $('#reportMonth').addEventListener('change', renderReports);
   $('#btnExportReport').onclick = exportReportCsv;
-  $('#btnPrintReport').onclick = () => printReport(false);
-  $('#btnPdfReport').onclick = () => printReport(true);
+  $('#btnPrintReport').onclick = printReport;
+  $('#btnPdfReport').onclick = downloadReportPdf;
+
+  // clients
+  $('#btnNewCustomer').onclick = () => openCustomerModal(null);
+  ['#customerSearch', '#channelFilter'].forEach(s => $(s).addEventListener('input', renderCustomers));
 
   // actions principales
   $('#btnNewProduct').onclick = () => openProductModal(null);
@@ -1332,7 +1617,7 @@ function bind() {
     toast('Impossible d\'ouvrir la base locale : ' + err.message, 'err');
   }
   const hash = (location.hash || '').replace('#/', '');
-  if (['dashboard', 'products', 'movements', 'sales', 'reports', 'settings'].includes(hash)) goto(hash);
+  if (['dashboard', 'products', 'customers', 'movements', 'sales', 'reports', 'settings'].includes(hash)) goto(hash);
 
   // mode hors connexion (ignoré si la page est ouverte en file://)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

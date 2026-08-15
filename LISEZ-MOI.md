@@ -38,6 +38,7 @@ Puis ouvrir **http://localhost:4790** dans le navigateur.
 | **Articles** | Catalogue complet : **photo**, nom, **contenance**, code, catégorie, **fournisseur**, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (catégorie / fournisseur / stock bas / rupture) |
 | **Mouvements** | Entrées et sorties de stock avec motif, historique complet filtrable par type et par période |
 | **Ventes** | Caisse tactile : on touche les produits, le ticket se remplit, « Encaisser » décrémente le stock automatiquement |
+| **Clients** | Fichier clients : nom, **code**, **téléphone** (lien WhatsApp direct), **canal de commande** (WhatsApp, Instagram, Facebook, Téléphone, Sur place), **compte Instagram**, note et total acheté |
 | **Rapports** | Bilan **mois par mois** : ce qui a été vendu, chiffre d'affaires, coût d'achat, bénéfice et marge, achats par fournisseur, pertes. Export Excel du mois |
 | **Réglages** | Nom de la boutique, devise, seuil par défaut, sauvegarde / restauration, export Excel |
 
@@ -67,6 +68,16 @@ Parfum Oud Royal          Parfum Oud Royal
 ⚠️ Ne pas confondre avec **Unité de comptage du stock** (pcs, flacon, carton) :
 la contenance dit ce qu'il y a *dans* un article, l'unité dit *comment vous
 comptez* vos quantités.
+
+### Clients
+
+À chaque encaissement, vous choisissez le client dans la liste (ou « Client de
+passage »). Le nom apparaît alors dans l'historique des ventes, dans le total
+acheté par le client, et dans la section **Ventes par client** du rapport
+mensuel et du PDF.
+
+Supprimer un client ne supprime **jamais** ses ventes : elles restent dans
+l'historique et dans les rapports.
 
 ### Dates des opérations
 
@@ -99,13 +110,18 @@ Trois formats de sortie :
 | Bouton | Résultat |
 |---|---|
 | **Excel** | Fichier `.csv` ouvrable dans Excel, pour retravailler les chiffres |
-| **PDF** | Ouvre la fenêtre d'impression → choisir **« Enregistrer au format PDF »** comme destination |
-| **Imprimer** | Ouvre la fenêtre d'impression → choisir l'imprimante |
+| **PDF** | Télécharge un **vrai fichier `.pdf`**, prêt à envoyer par WhatsApp ou e-mail |
+| **Imprimer** | Ouvre ce PDF dans le lecteur de la tablette, où se trouve le bouton Imprimer |
 
-Le PDF et l'impression utilisent la même mise en page A4 : en-tête avec le nom
-de la boutique et le mois, les 4 chiffres clés encadrés, le détail des ventes
-avec ligne TOTAL, les achats par fournisseur et les pertes. Sur plusieurs
-pages, l'en-tête des tableaux se répète automatiquement.
+Le PDF est fabriqué par l'application elle-même (`assets/js/pdf.js`, aucune
+bibliothèque externe) : format A4, en-tête avec le nom de la boutique et le
+mois, les 4 chiffres clés encadrés, le détail des ventes avec ligne TOTAL, les
+ventes par client, les achats par fournisseur et les pertes. Sur plusieurs
+pages, l'en-tête des tableaux se répète et les pages sont numérotées.
+
+> Pourquoi ne pas utiliser l'impression du navigateur ? Parce que
+> `window.print()` ne fait rien dans une application installée sur Android :
+> le PDF devait donc être généré par l'application.
 
 ### Photos
 

@@ -6,7 +6,7 @@
 
 const DB = (() => {
   const NAME = 'hygie-store';
-  const VERSION = 2;
+  const VERSION = 3;
   let _db = null;
 
   function open() {
@@ -54,6 +54,13 @@ const DB = (() => {
               });
             };
           }
+        }
+
+        // v3 : fichier clients
+        if (!db.objectStoreNames.contains('customers')) {
+          const s = db.createObjectStore('customers', { keyPath: 'id', autoIncrement: true });
+          s.createIndex('name', 'name');
+          s.createIndex('code', 'code');
         }
       };
 
@@ -141,20 +148,26 @@ const DB = (() => {
   }
 
   /* Encaisse une vente : décrémente chaque produit + journalise le ticket. */
-  function checkout(items, when = null) {
+  function checkout(items, when = null, customer = null) {
     return open().then(db => new Promise((resolve, reject) => {
       const t = db.transaction(['products', 'movements', 'sales'], 'readwrite');
       const products = t.objectStore('products');
       const movements = t.objectStore('movements');
       const sales = t.objectStore('sales');
       const date = when || new Date().toISOString();
+      const client = customer || {};
       const total = items.reduce((s, i) => s + i.qty * i.price, 0);
       // le coût est figé au moment de la vente : le bénéfice reste juste même
       // si le prix d'achat du produit change plus tard
       const cost = items.reduce((s, i) => s + i.qty * (i.cost || 0), 0);
       let saleId = null;
 
-      sales.add({ date, items, total, cost }).onsuccess = (e) => {
+      sales.add({
+        date, items, total, cost,
+        customerId: client.id ?? null,
+        customerName: client.name || '',
+        customerChannel: client.channel || ''
+      }).onsuccess = (e) => {
         saleId = e.target.result;
 
         items.forEach(item => {
@@ -187,14 +200,14 @@ const DB = (() => {
 
   /* --- sauvegarde / restauration --- */
   async function exportAll() {
-    const [products, movements, sales, categories, settings] = await Promise.all([
-      all('products'), all('movements'), all('sales'), all('categories'), getSettings()
+    const [products, movements, sales, categories, customers, settings] = await Promise.all([
+      all('products'), all('movements'), all('sales'), all('categories'), all('customers'), getSettings()
     ]);
     return {
       app: 'hygie-store',
       version: VERSION,
       exportedAt: new Date().toISOString(),
-      settings, products, movements, sales, categories
+      settings, products, movements, sales, categories, customers
     };
   }
 
@@ -204,8 +217,8 @@ const DB = (() => {
     }
     const db = await open();
     await new Promise((resolve, reject) => {
-      const t = db.transaction(['products', 'movements', 'sales', 'categories', 'meta'], 'readwrite');
-      ['products', 'movements', 'sales', 'categories'].forEach(name => {
+      const t = db.transaction(['products', 'movements', 'sales', 'categories', 'customers', 'meta'], 'readwrite');
+      ['products', 'movements', 'sales', 'categories', 'customers'].forEach(name => {
         const store = t.objectStore(name);
         store.clear();
         (data[name] || []).forEach(row => store.put(row));
@@ -217,7 +230,8 @@ const DB = (() => {
   }
 
   async function resetAll() {
-    await Promise.all([clear('products'), clear('movements'), clear('sales'), clear('categories')]);
+    await Promise.all([clear('products'), clear('movements'), clear('sales'),
+                       clear('categories'), clear('customers')]);
   }
 
   /* --- catégories -------------------------------------------------------
