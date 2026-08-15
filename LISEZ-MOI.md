@@ -35,7 +35,7 @@ Puis ouvrir **http://localhost:4790** dans le navigateur.
 | Écran | Rôle |
 |---|---|
 | **Tableau de bord** | Valeur du stock, articles à réapprovisionner, recettes du jour, derniers mouvements, et **vos catégories en tuiles cliquables** |
-| **Articles** | Catalogue complet : **photo**, nom, code, catégorie, **fournisseur**, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (catégorie / fournisseur / stock bas / rupture) |
+| **Articles** | Catalogue complet : **photo**, nom, **contenance**, code, catégorie, **fournisseur**, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (catégorie / fournisseur / stock bas / rupture) |
 | **Mouvements** | Entrées et sorties de stock avec motif, historique complet filtrable par type et par période |
 | **Ventes** | Caisse tactile : on touche les produits, le ticket se remplit, « Encaisser » décrémente le stock automatiquement |
 | **Réglages** | Nom de la boutique, devise, seuil par défaut, sauvegarde / restauration, export Excel |
@@ -49,6 +49,23 @@ Vous créez vos propres rayons (Parfums, Soins, Ménage…) depuis le tableau de
 bord, les réglages, ou directement dans la fiche article. Un clic sur une tuile
 affiche les articles du rayon. Renommer une catégorie met tous ses articles à
 jour ; la supprimer ne supprime **aucun** article (ils passent « sans catégorie »).
+
+### Contenance
+
+Le champ **Contenance** (12 ml, 100 ml, 1 L, 500 g, boîte de 50…) s'affiche
+en pastille verte **sous le nom de l'article**. Il permet d'avoir le même
+parfum en plusieurs formats comme deux articles distincts, avec chacun son
+prix et son stock :
+
+```
+Parfum Oud Royal          Parfum Oud Royal
+100 ml · Réf. PAR-001     12 ml · Réf. PAR-001S
+32 000 FCFA               7 000 FCFA
+```
+
+⚠️ Ne pas confondre avec **Unité de comptage du stock** (pcs, flacon, carton) :
+la contenance dit ce qu'il y a *dans* un article, l'unité dit *comment vous
+comptez* vos quantités.
 
 ### Photos
 

@@ -265,6 +265,17 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 .table .right,.table td.right{text-align:right;white-space:nowrap}
 .t-name{font-weight:600}
 .t-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+
+/* contenance (12 ml, 1 L…) — mise en avant sous le nom */
+.size{
+  display:inline-block;padding:1px 7px;border-radius:6px;
+  background:var(--brand-soft);color:var(--brand-dark);
+  font-size:12px;font-weight:650;white-space:nowrap;
+}
+.t-sub .size{margin-right:1px}
+.pcard__size{
+  margin-top:4px;font-size:12.5px;font-weight:650;color:var(--brand-dark);
+}
 .row-actions{display:inline-flex;gap:2px}
 
 .badge{

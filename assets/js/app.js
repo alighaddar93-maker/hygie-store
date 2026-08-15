@@ -89,6 +89,14 @@ async function compressPhoto(file) {
 
 const NO_PHOTO_SVG = `<svg viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v10h16V7H4Zm3 8 3-4 2 2.5L15 10l3 5H7Zm1.5-5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>`;
 
+/* Ligne affichée sous le nom : contenance puis référence. */
+function subLine(p) {
+  const bits = [];
+  if (p.size) bits.push(`<b class="size">${esc(p.size)}</b>`);
+  if (p.sku) bits.push('Réf. ' + esc(p.sku));
+  return bits.join(' · ');
+}
+
 function thumb(p) {
   return p.photo
     ? `<img class="thumb" src="${p.photo}" alt="${esc(p.name)}" data-photo="${p.id}" loading="lazy">`
@@ -281,7 +289,7 @@ function renderDashboard() {
         <div class="list__row">
           ${thumb(p)}
           <div class="list__main">
-            <div class="list__name">${esc(p.name)}</div>
+            <div class="list__name">${esc(p.name)}${p.size ? ` <span class="size">${esc(p.size)}</span>` : ''}</div>
             <div class="list__sub">Seuil d'alerte : ${num(p.minQty)} ${esc(p.unit || '')}</div>
           </div>
           ${stockBadge(p)}
@@ -338,7 +346,8 @@ function renderProducts() {
     if (stock === 'low' && !(p.qty <= p.minQty && p.qty > 0)) return false;
     if (stock === 'out' && p.qty > 0) return false;
     if (q && !(p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q)
-               || (p.supplier || '').toLowerCase().includes(q))) return false;
+               || (p.supplier || '').toLowerCase().includes(q)
+               || (p.size || '').toLowerCase().includes(q))) return false;
     return true;
   });
 
@@ -354,7 +363,7 @@ function renderProducts() {
           ${thumb(p)}
           <div>
             <div class="t-name">${esc(p.name)}</div>
-            ${p.sku ? `<div class="t-sub">Réf. ${esc(p.sku)}</div>` : ''}
+            ${subLine(p) ? `<div class="t-sub">${subLine(p)}</div>` : ''}
           </div>
         </div>
       </td>
@@ -415,7 +424,8 @@ function renderMovements() {
 function renderPos() {
   const q = $('#posSearch').value.trim().toLowerCase();
   const list = state.products.filter(p =>
-    !q || p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q));
+    !q || p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q)
+       || (p.size || '').toLowerCase().includes(q));
 
   const todaySales = state.sales.filter(s => isToday(s.date));
   const revenue = todaySales.reduce((s, v) => s + v.total, 0);
@@ -424,7 +434,10 @@ function renderPos() {
   $('#posGrid').innerHTML = list.length ? list.map(p => `
     <button class="pcard ${p.photo ? 'pcard--photo' : ''}" data-add="${p.id}" ${p.qty <= 0 ? 'disabled' : ''}>
       ${p.photo ? `<img class="pcard__img" src="${p.photo}" alt="" loading="lazy">` : ''}
-      <div class="pcard__name">${esc(p.name)}</div>
+      <div>
+        <div class="pcard__name">${esc(p.name)}</div>
+        ${p.size ? `<div class="pcard__size">${esc(p.size)}</div>` : ''}
+      </div>
       <div class="pcard__foot">
         <span class="pcard__price">${money(p.salePrice)}</span>
         ${stockBadge(p)}
@@ -442,7 +455,7 @@ function renderCart() {
     box.innerHTML = state.cart.map(it => `
       <div class="citem">
         <div class="citem__main">
-          <div class="citem__name">${esc(it.name)}</div>
+          <div class="citem__name">${esc(it.name)}${it.size ? ` <span class="size">${esc(it.size)}</span>` : ''}</div>
           <div class="citem__sub">${money(it.price)} × ${it.qty} = <b>${money(it.price * it.qty)}</b></div>
         </div>
         <div class="qty">
@@ -505,7 +518,10 @@ function productForm(p = {}) {
 
   <div class="grid-form">
     <label class="lbl span2">Nom de l'article *
-      <input class="input" id="fName" type="text" value="${esc(p.name || '')}" placeholder="Ex : Parfum Oud 100 ml">
+      <input class="input" id="fName" type="text" value="${esc(p.name || '')}" placeholder="Ex : Parfum Oud Royal">
+    </label>
+    <label class="lbl">Contenance
+      <input class="input" id="fSize" type="text" value="${esc(p.size || '')}" placeholder="Ex : 12 ml, 100 ml, 1 L, 500 g">
     </label>
     <label class="lbl">Code / référence
       <input class="input" id="fSku" type="text" value="${esc(p.sku || '')}" placeholder="Ex : PAR-001">
@@ -517,8 +533,8 @@ function productForm(p = {}) {
         <option value="__new__">+ Créer une catégorie…</option>
       </select>
     </label>
-    <label class="lbl span2">Fournisseur — chez qui l'article est acheté
-      <input class="input" id="fSupplier" type="text" list="supList" value="${esc(p.supplier || '')}" placeholder="Ex : Dubaï Cosmetics, Marché Mont-Bouët…">
+    <label class="lbl">Fournisseur — chez qui c'est acheté
+      <input class="input" id="fSupplier" type="text" list="supList" value="${esc(p.supplier || '')}" placeholder="Ex : Dubaï Cosmetics">
       <datalist id="supList">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     </label>
     <label class="lbl">Prix d'achat (${esc(state.settings.currency)})
@@ -533,8 +549,8 @@ function productForm(p = {}) {
     <label class="lbl">Seuil d'alerte
       <input class="input" id="fMin" type="number" min="0" step="1" inputmode="numeric" value="${p.minQty ?? state.settings.defaultMinQty}">
     </label>
-    <label class="lbl span2">Unité
-      <input class="input" id="fUnit" type="text" value="${esc(p.unit || 'pcs')}" placeholder="pcs, carton, litre…">
+    <label class="lbl span2">Unité de comptage du stock — comment vous comptez les quantités
+      <input class="input" id="fUnit" type="text" value="${esc(p.unit || 'pcs')}" placeholder="pcs, flacon, carton, pack…">
     </label>
   </div>`;
 }
@@ -564,6 +580,7 @@ function openProductModal(product) {
       const data = {
         name,
         photo: preview.hidden ? '' : preview.src,
+        size: $('#fSize').value.trim(),
         sku: $('#fSku').value.trim(),
         supplier: $('#fSupplier').value.trim(),
         category,
@@ -647,7 +664,7 @@ function openProductModal(product) {
 function openMovementModal(type, presetId) {
   const isIn = type === 'in';
   const options = state.products.map(p =>
-    `<option value="${p.id}"${String(p.id) === String(presetId) ? ' selected' : ''}>${esc(p.name)} — ${num(p.qty)} ${esc(p.unit || '')}</option>`).join('');
+    `<option value="${p.id}"${String(p.id) === String(presetId) ? ' selected' : ''}>${esc(p.name)}${p.size ? ' ' + esc(p.size) : ''} — ${num(p.qty)} ${esc(p.unit || '')}</option>`).join('');
 
   if (!state.products.length) { toast('Ajoutez d\'abord un produit', 'err'); return; }
 
@@ -716,7 +733,7 @@ function addToCart(productId) {
   const inCart = line ? line.qty : 0;
   if (inCart + 1 > p.qty) { toast(`Stock insuffisant : ${num(p.qty)} disponible(s)`, 'err'); return; }
   if (line) line.qty++;
-  else state.cart.push({ productId, name: p.name, price: p.salePrice, qty: 1 });
+  else state.cart.push({ productId, name: p.name, size: p.size || '', price: p.salePrice, qty: 1 });
   renderCart();
 }
 function changeQty(productId, delta) {
@@ -738,7 +755,7 @@ function doCheckout() {
     title: 'Encaisser la vente',
     body: `<div class="summary">
         ${state.cart.map(i => `<div style="display:flex;justify-content:space-between;gap:12px">
-          <span>${esc(i.name)} × ${i.qty}</span><b>${money(i.price * i.qty)}</b></div>`).join('')}
+          <span>${esc(i.name)}${i.size ? ' ' + esc(i.size) : ''} × ${i.qty}</span><b>${money(i.price * i.qty)}</b></div>`).join('')}
         <div style="display:flex;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
           <span><b>Total (${count} article${count > 1 ? 's' : ''})</b></span>
           <b style="font-size:19px">${money(total)}</b></div>
@@ -746,7 +763,9 @@ function doCheckout() {
       <p class="hint" style="margin:14px 0 0">Le stock des produits sera mis à jour automatiquement.</p>`,
     submitLabel: 'Confirmer',
     onSubmit: async () => {
-      await DB.checkout(state.cart.map(i => ({ productId: i.productId, name: i.name, price: i.price, qty: i.qty })));
+      await DB.checkout(state.cart.map(i => ({
+        productId: i.productId, name: i.name, size: i.size || '', price: i.price, qty: i.qty
+      })));
       state.cart = [];
       closeModal();
       toast(`Vente encaissée · ${money(total)}`, 'ok');
@@ -766,7 +785,7 @@ function showSalesHistory() {
             <b>Vente #${s.id}</b><span>${esc(new Date(s.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</span>
           </div>
           ${s.items.map(i => `<div style="display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13.5px">
-            <span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
+            <span>${esc(i.name)}${i.size ? ' ' + esc(i.size) : ''} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join('')}
           <div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
             <b>Total</b><b>${money(s.total)}</b></div>
         </div>`).join('')}
@@ -797,10 +816,10 @@ async function exportJson() {
 }
 
 function exportCsv() {
-  const head = ['Nom', 'Code', 'Categorie', 'Fournisseur', 'Unite', 'Prix achat', 'Prix vente', 'Stock', 'Seuil alerte', 'Valeur stock'];
+  const head = ['Nom', 'Contenance', 'Code', 'Categorie', 'Fournisseur', 'Unite', 'Prix achat', 'Prix vente', 'Stock', 'Seuil alerte', 'Valeur stock'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = state.products.map(p => [
-    p.name, p.sku, p.category, p.supplier, p.unit, p.purchasePrice, p.salePrice, p.qty, p.minQty, p.qty * (p.purchasePrice || 0)
+    p.name, p.size, p.sku, p.category, p.supplier, p.unit, p.purchasePrice, p.salePrice, p.qty, p.minQty, p.qty * (p.purchasePrice || 0)
   ].map(cell).join(';'));
   // BOM = accents corrects à l'ouverture dans Excel
   download(`produits-hygie-store-${stamp()}.csv`, '﻿' + [head.map(cell).join(';'), ...lines].join('\r\n'), 'text/csv');
@@ -808,34 +827,35 @@ function exportCsv() {
 }
 
 const SEED = [
-  ['Parfum Oud Royal 100 ml', 'PAR-001', 'Parfums', 'Dubaï Cosmetics', 18000, 32000, 12, 4, 'flacon'],
-  ['Eau de toilette Fleur 50 ml', 'PAR-002', 'Parfums', 'Dubaï Cosmetics', 9000, 16000, 8, 5, 'flacon'],
-  ['Déodorant spray 150 ml', 'PAR-003', 'Parfums', 'Sodima Libreville', 1800, 3500, 3, 8, 'pcs'],
-  ['Gel hydroalcoolique 500 ml', 'HYG-001', 'Hygiène des mains', 'Sodima Libreville', 2500, 4000, 24, 6, 'pcs'],
-  ['Savon liquide antibactérien 1 L', 'HYG-002', 'Hygiène des mains', 'Sodima Libreville', 3200, 5000, 12, 5, 'pcs'],
-  ['Masques chirurgicaux (boîte de 50)', 'PRO-010', 'Protection', 'Medipharm Gabon', 3000, 5500, 8, 10, 'boîte'],
-  ['Gants nitrile M (boîte de 100)', 'PRO-011', 'Protection', 'Medipharm Gabon', 6500, 10000, 5, 6, 'boîte'],
-  ['Papier hygiénique (pack de 12)', 'MEN-020', 'Ménage', 'Marché Mont-Bouët', 4000, 6500, 30, 8, 'pack'],
-  ['Eau de javel 2 L', 'MEN-021', 'Ménage', 'Marché Mont-Bouët', 1200, 2000, 40, 10, 'pcs'],
-  ['Crème hydratante corps 400 ml', 'SOI-030', 'Soins', 'Dubaï Cosmetics', 4500, 8000, 15, 6, 'pcs'],
-  ['Coton-tiges (300 pcs)', 'SOI-031', 'Soins', 'Marché Mont-Bouët', 700, 1500, 3, 10, 'boîte'],
-  ['Lingettes désinfectantes (80)', 'SOI-032', 'Soins', 'Sodima Libreville', 1800, 3000, 15, 6, 'paquet']
+  ['Parfum Oud Royal', '100 ml', 'PAR-001', 'Parfums', 'Dubaï Cosmetics', 18000, 32000, 12, 4, 'flacon'],
+  ['Parfum Oud Royal', '12 ml', 'PAR-001S', 'Parfums', 'Dubaï Cosmetics', 3500, 7000, 20, 6, 'flacon'],
+  ['Eau de toilette Fleur', '50 ml', 'PAR-002', 'Parfums', 'Dubaï Cosmetics', 9000, 16000, 8, 5, 'flacon'],
+  ['Déodorant spray', '150 ml', 'PAR-003', 'Parfums', 'Sodima Libreville', 1800, 3500, 3, 8, 'pcs'],
+  ['Gel hydroalcoolique', '500 ml', 'HYG-001', 'Hygiène des mains', 'Sodima Libreville', 2500, 4000, 24, 6, 'pcs'],
+  ['Savon liquide antibactérien', '1 L', 'HYG-002', 'Hygiène des mains', 'Sodima Libreville', 3200, 5000, 12, 5, 'pcs'],
+  ['Masques chirurgicaux', 'boîte de 50', 'PRO-010', 'Protection', 'Medipharm Gabon', 3000, 5500, 8, 10, 'boîte'],
+  ['Gants nitrile M', 'boîte de 100', 'PRO-011', 'Protection', 'Medipharm Gabon', 6500, 10000, 5, 6, 'boîte'],
+  ['Papier hygiénique', 'pack de 12', 'MEN-020', 'Ménage', 'Marché Mont-Bouët', 4000, 6500, 30, 8, 'pack'],
+  ['Eau de javel', '2 L', 'MEN-021', 'Ménage', 'Marché Mont-Bouët', 1200, 2000, 40, 10, 'pcs'],
+  ['Crème hydratante corps', '400 ml', 'SOI-030', 'Soins', 'Dubaï Cosmetics', 4500, 8000, 15, 6, 'pcs'],
+  ['Coton-tiges', '300 pcs', 'SOI-031', 'Soins', 'Marché Mont-Bouët', 700, 1500, 3, 10, 'boîte'],
+  ['Lingettes désinfectantes', '80 lingettes', 'SOI-032', 'Soins', 'Sodima Libreville', 1800, 3000, 15, 6, 'paquet']
 ];
 
 async function seed() {
   const now = new Date().toISOString();
 
   // les catégories d'abord, pour qu'elles apparaissent sur le tableau de bord
-  for (const name of [...new Set(SEED.map(r => r[2]))]) {
+  for (const name of [...new Set(SEED.map(r => r[3]))]) {
     if (!state.categories.some(c => c.name.toLowerCase() === name.toLowerCase())) {
       await DB.add('categories', { name, createdAt: now });
     }
   }
 
-  for (const [name, sku, category, supplier, purchasePrice, salePrice, qty, minQty, unit] of SEED) {
+  for (const [name, size, sku, category, supplier, purchasePrice, salePrice, qty, minQty, unit] of SEED) {
     if (state.products.some(p => p.sku === sku)) continue;
     const id = await DB.add('products', {
-      name, sku, category, supplier, purchasePrice, salePrice, qty: 0, minQty, unit,
+      name, size, sku, category, supplier, purchasePrice, salePrice, qty: 0, minQty, unit,
       createdAt: now, updatedAt: now
     });
     await DB.applyMovement({ productId: id, type: 'in', qty, unitPrice: purchasePrice, note: 'Stock initial' });
