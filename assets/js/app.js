@@ -17,7 +17,7 @@ const state = {
 };
 
 /* Canaux par lesquels un client passe commande. */
-const CHANNELS = ['WhatsApp', 'Instagram', 'Facebook', 'Téléphone', 'Sur place', 'Autre'];
+const CHANNELS = ['WhatsApp', 'Instagram', 'TikTok', 'Facebook', 'Téléphone', 'Sur place', 'Autre'];
 
 /* ---------------- utilitaires ---------------- */
 
@@ -455,7 +455,8 @@ function customerTotal(id) {
 
 // numéro de téléphone réduit aux chiffres, pour le lien WhatsApp
 const phoneDigits = (p) => String(p || '').replace(/[^\d]/g, '');
-const instaHandle = (i) => String(i || '').trim().replace(/^@/, '');
+// on stocke le pseudo sans le @, on le réaffiche avec
+const socialHandle = (v) => String(v || '').trim().replace(/^@/, '');
 
 function renderCustomers() {
   const q = $('#customerSearch').value.trim().toLowerCase();
@@ -469,7 +470,7 @@ function renderCustomers() {
   const rows = state.customers.filter(c => {
     if (chan && c.channel !== chan) return false;
     if (!q) return true;
-    return [c.name, c.code, c.phone, c.instagram, c.note]
+    return [c.name, c.code, c.phone, c.instagram, c.tiktok, c.note]
       .some(v => String(v || '').toLowerCase().includes(q));
   });
 
@@ -479,7 +480,8 @@ function renderCustomers() {
 
   $('#customersBody').innerHTML = rows.length ? rows.map(c => {
     const tel = phoneDigits(c.phone);
-    const ig = instaHandle(c.instagram);
+    const ig = socialHandle(c.instagram);
+    const tk = socialHandle(c.tiktok);
     return `
     <tr>
       <td>
@@ -492,6 +494,7 @@ function renderCustomers() {
       </td>
       <td>${c.channel ? `<span class="tag">${esc(c.channel)}</span>` : '<span class="t-sub">—</span>'}</td>
       <td>${ig ? `<a class="lnk" href="https://instagram.com/${encodeURIComponent(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>` : '<span class="t-sub">—</span>'}</td>
+      <td>${tk ? `<a class="lnk" href="https://www.tiktok.com/@${encodeURIComponent(tk)}" target="_blank" rel="noopener">@${esc(tk)}</a>` : '<span class="t-sub">—</span>'}</td>
       <td class="num">${money(customerTotal(c.id))}</td>
       <td class="right">
         <span class="row-actions">
@@ -503,7 +506,7 @@ function renderCustomers() {
       </td>
     </tr>`;
   }).join('')
-    : `<tr><td colspan="6">${state.customers.length
+    : `<tr><td colspan="7">${state.customers.length
         ? emptyState('Aucun résultat', 'Modifiez la recherche ou le filtre.')
         : emptyState('Aucun client', 'Cliquez sur « Nouveau client » pour commencer votre fichier clients.')}</td></tr>`;
 }
@@ -533,14 +536,17 @@ function openCustomerModal(cust) {
         <label class="lbl">Téléphone
           <input class="input" id="cuPhone" type="tel" inputmode="tel" value="${esc(c.phone || '')}" placeholder="Ex : 241 06 12 34 56">
         </label>
-        <label class="lbl">Commande via
+        <label class="lbl">Compte Instagram
+          <input class="input" id="cuInsta" type="text" value="${esc(c.instagram || '')}" placeholder="Ex : @marie.ndong">
+        </label>
+        <label class="lbl">Compte TikTok
+          <input class="input" id="cuTiktok" type="text" value="${esc(c.tiktok || '')}" placeholder="Ex : @marie.ndong">
+        </label>
+        <label class="lbl span2">Commande via
           <select class="select" id="cuChannel">
             <option value="">— Non précisé —</option>
             ${CHANNELS.map(ch => `<option value="${esc(ch)}"${ch === (c.channel || '') ? ' selected' : ''}>${esc(ch)}</option>`).join('')}
           </select>
-        </label>
-        <label class="lbl">Compte Instagram
-          <input class="input" id="cuInsta" type="text" value="${esc(c.instagram || '')}" placeholder="Ex : @marie.ndong">
         </label>
         <label class="lbl span2">Note
           <input class="input" id="cuNote" type="text" value="${esc(c.note || '')}" placeholder="Ex : livraison quartier Glass, paie à la livraison">
@@ -560,7 +566,8 @@ function openCustomerModal(cust) {
         name, code,
         phone: $('#cuPhone').value.trim(),
         channel: $('#cuChannel').value,
-        instagram: instaHandle($('#cuInsta').value),
+        instagram: socialHandle($('#cuInsta').value),
+        tiktok: socialHandle($('#cuTiktok').value),
         note: $('#cuNote').value.trim(),
         updatedAt: new Date().toISOString()
       };

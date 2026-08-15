@@ -38,7 +38,7 @@ Puis ouvrir **http://localhost:4790** dans le navigateur.
 | **Articles** | Catalogue complet : **photo**, nom, **contenance**, code, catégorie, **fournisseur**, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (catégorie / fournisseur / stock bas / rupture) |
 | **Mouvements** | Entrées et sorties de stock avec motif, historique complet filtrable par type et par période |
 | **Ventes** | Caisse tactile : on touche les produits, le ticket se remplit, « Encaisser » décrémente le stock automatiquement |
-| **Clients** | Fichier clients : nom, **code**, **téléphone** (lien WhatsApp direct), **canal de commande** (WhatsApp, Instagram, Facebook, Téléphone, Sur place), **compte Instagram**, note et total acheté |
+| **Clients** | Fichier clients : nom, **code**, **téléphone** (lien WhatsApp direct), **compte Instagram** et **compte TikTok** (liens vers les profils), **canal de commande** (WhatsApp, Instagram, TikTok, Facebook, Téléphone, Sur place), note et total acheté |
 | **Rapports** | Bilan **mois par mois** : ce qui a été vendu, chiffre d'affaires, coût d'achat, bénéfice et marge, achats par fournisseur, pertes. Export Excel du mois |
 | **Réglages** | Nom de la boutique, devise, seuil par défaut, sauvegarde / restauration, export Excel |
 
