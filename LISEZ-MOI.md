@@ -71,8 +71,18 @@ comptez* vos quantités.
 
 ### Clients
 
-À chaque encaissement, vous choisissez le client dans la liste (ou « Client de
-passage »). Le nom apparaît alors dans l'historique des ventes, dans le total
+À chaque encaissement, vous renseignez **deux** choses :
+
+1. **Le client** — dans la liste, ou « Client de passage », ou **« + Nouveau
+   client… »** pour créer la fiche sans quitter la caisse.
+2. **Commandé via** — par où la commande est arrivée *cette fois-là*
+   (WhatsApp, Instagram, Facebook, Téléphone, Sur place, Autre).
+
+Le canal se pré-remplit avec l'habitude du client mais reste modifiable : un
+même client peut commander par WhatsApp une fois et par Instagram la suivante,
+et le rapport affichera bien les deux.
+
+Le nom et le canal apparaissent dans l'historique des ventes, dans le total
 acheté par le client, et dans la section **Ventes par client** du rapport
 mensuel et du PDF.
 

@@ -181,7 +181,13 @@ function openModal({ title, body, submitLabel = 'Enregistrer', submitClass = 'bt
   const first = $('#modalBody input, #modalBody select, #modalBody textarea');
   if (first) setTimeout(() => first.focus(), 60);
 }
-function closeModal() { $('#modal').hidden = true; modalOnSubmit = null; }
+function closeModal() {
+  $('#modal').hidden = true;
+  modalOnSubmit = null;
+  // on vide le contenu : sinon les anciens champs restent interrogeables
+  $('#modalBody').innerHTML = '';
+  $('#modalFoot').innerHTML = '';
+}
 
 function confirmDialog(title, text, submitLabel, onYes) {
   openModal({
@@ -690,11 +696,15 @@ function monthReport(key) {
   const byCustomer = new Map();
   sales.forEach(s => {
     const name = s.customerName || 'Client de passage';
-    const row = byCustomer.get(name) || { name, channel: s.customerChannel || '', count: 0, total: 0 };
+    const row = byCustomer.get(name) || { name, channels: new Set(), count: 0, total: 0 };
     row.count++; row.total += s.total;
-    if (!row.channel && s.customerChannel) row.channel = s.customerChannel;
+    if (s.customerChannel) row.channels.add(s.customerChannel);
     byCustomer.set(name, row);
   });
+  // un même client peut commander par plusieurs canaux : on les liste tous
+  const customers = [...byCustomer.values()]
+    .map(c => ({ ...c, channel: [...c.channels].join(', ') }))
+    .sort((a, b) => b.total - a.total);
 
   const losses = moves.filter(m => m.type === 'out');
   const lossValue = losses.reduce((s, m) => s + m.qty * (m.unitPrice || 0), 0);
@@ -703,7 +713,7 @@ function monthReport(key) {
     key, sales, articles, revenue, cost, profit: revenue - cost,
     itemsSold: articles.reduce((s, a) => s + a.qty, 0),
     purchases, suppliers: [...bySupplier.values()].sort((a, b) => b.value - a.value),
-    customers: [...byCustomer.values()].sort((a, b) => b.total - a.total),
+    customers,
     losses, lossValue
   };
 }
@@ -1317,15 +1327,43 @@ function doCheckout() {
           <select class="select" id="saleCustomer">
             <option value="">Client de passage</option>
             ${state.customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.code ? ' — ' + esc(c.code) : ''}</option>`).join('')}
+            <option value="__new__">+ Nouveau client…</option>
           </select>
         </label>
-        <label class="lbl">Date de la vente
+        <label class="lbl">Commandé via
+          <select class="select" id="saleChannel">
+            <option value="">— Non précisé —</option>
+            ${CHANNELS.map(ch => `<option value="${esc(ch)}">${esc(ch)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="lbl span2">Date de la vente
           <input class="input" id="saleDate" type="datetime-local" value="${localNow()}">
         </label>
       </div>
       <p class="hint" style="margin:14px 0 0">Le stock des articles sera mis à jour automatiquement.</p>`,
     submitLabel: 'Confirmer',
     onSubmit: async () => {
+      const channel = $('#saleChannel').value;
+      const choix = $('#saleCustomer').value;
+      let client = state.customers.find(c => String(c.id) === choix) || null;
+
+      // un nom saisi à la volée crée la fiche client au passage
+      const fresh = $('#saleNewCustomer');
+      if (choix === '__new__') {
+        const nom = fresh ? fresh.value.trim() : '';
+        if (!nom) { toast('Indiquez le nom du client', 'err'); if (fresh) fresh.focus(); return; }
+        const existe = state.customers.find(c => c.name.toLowerCase() === nom.toLowerCase());
+        if (existe) {
+          client = existe;
+        } else {
+          const id = await DB.add('customers', {
+            name: nom, code: nextCustomerCode(), phone: '', channel,
+            instagram: '', note: '', createdAt: new Date().toISOString()
+          });
+          client = { id, name: nom, channel };
+        }
+      }
+
       await DB.checkout(state.cart.map(i => {
         const p = state.products.find(x => x.id === i.productId);
         return {
@@ -1334,11 +1372,29 @@ function doCheckout() {
           cost: p ? (p.purchasePrice || 0) : 0   // figé pour le calcul du bénéfice
         };
       }), fromLocalInput($('#saleDate').value),
-         state.customers.find(c => String(c.id) === $('#saleCustomer').value) || null);
+         // le canal est celui choisi pour CETTE vente, pas celui de la fiche
+         client ? { ...client, channel } : (channel ? { name: '', channel } : null));
+
       state.cart = [];
       closeModal();
       toast(`Vente encaissée · ${money(total)}`, 'ok');
       await refresh();
+    }
+  });
+
+  // le canal se pré-remplit avec l'habitude du client, mais reste modifiable
+  $('#saleCustomer').addEventListener('change', (e) => {
+    const v = e.target.value;
+    const c = state.customers.find(x => String(x.id) === v);
+    if (c && c.channel) $('#saleChannel').value = c.channel;
+
+    if (v === '__new__' && !$('#saleNewCustomer')) {
+      const box = document.createElement('label');
+      box.className = 'lbl span2';
+      box.innerHTML = `Nom du nouveau client
+        <input class="input" id="saleNewCustomer" type="text" placeholder="Ex : Marie Ndong">`;
+      e.target.closest('.lbl').after(box);
+      $('#saleNewCustomer').focus();
     }
   });
 }
@@ -1351,7 +1407,7 @@ function showSalesHistory() {
       <div class="stack">
         ${today.map(s => `<div class="summary">
           <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:6px">
-            <b>Vente #${s.id}${s.customerName ? ' — ' + esc(s.customerName) : ''}</b>
+            <b>Vente #${s.id} — ${esc(s.customerName || 'Client de passage')}${s.customerChannel ? ` <span class="tag">${esc(s.customerChannel)}</span>` : ''}</b>
             <span>${esc(new Date(s.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}</span>
           </div>
           ${s.items.map(i => `<div style="display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13.5px">
