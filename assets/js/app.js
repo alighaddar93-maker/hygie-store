@@ -493,8 +493,14 @@ function renderCustomers() {
         ${tel ? `<div class="t-sub"><a class="lnk" href="https://wa.me/${tel}" target="_blank" rel="noopener">Ouvrir WhatsApp</a></div>` : ''}
       </td>
       <td>${c.channel ? `<span class="tag">${esc(c.channel)}</span>` : '<span class="t-sub">—</span>'}</td>
-      <td>${ig ? `<a class="lnk" href="https://instagram.com/${encodeURIComponent(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>` : '<span class="t-sub">—</span>'}</td>
-      <td>${tk ? `<a class="lnk" href="https://www.tiktok.com/@${encodeURIComponent(tk)}" target="_blank" rel="noopener">@${esc(tk)}</a>` : '<span class="t-sub">—</span>'}</td>
+      <td>
+        ${ig || tk ? `
+          ${ig ? `<div class="social"><span class="social__tag">IG</span>
+            <a class="lnk" href="https://instagram.com/${encodeURIComponent(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a></div>` : ''}
+          ${tk ? `<div class="social"><span class="social__tag">TT</span>
+            <a class="lnk" href="https://www.tiktok.com/@${encodeURIComponent(tk)}" target="_blank" rel="noopener">@${esc(tk)}</a></div>` : ''}`
+        : '<span class="t-sub">—</span>'}
+      </td>
       <td class="num">${money(customerTotal(c.id))}</td>
       <td class="right">
         <span class="row-actions">
@@ -506,7 +512,7 @@ function renderCustomers() {
       </td>
     </tr>`;
   }).join('')
-    : `<tr><td colspan="7">${state.customers.length
+    : `<tr><td colspan="6">${state.customers.length
         ? emptyState('Aucun résultat', 'Modifiez la recherche ou le filtre.')
         : emptyState('Aucun client', 'Cliquez sur « Nouveau client » pour commencer votre fichier clients.')}</td></tr>`;
 }

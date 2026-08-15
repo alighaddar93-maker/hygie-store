@@ -129,6 +129,14 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 .link{background:none;border:0;padding:4px 2px;color:var(--brand);font-size:14px;font-weight:550;cursor:pointer}
 .link:hover{text-decoration:underline}
 .link--danger{color:var(--danger)}
+/* pseudos Instagram / TikTok, empilés dans une seule colonne */
+.social{display:flex;align-items:center;gap:7px;font-size:13.5px;line-height:1.7;white-space:nowrap}
+.social__tag{
+  flex:none;min-width:24px;text-align:center;
+  padding:1px 5px;border-radius:5px;
+  background:var(--line-2);color:var(--muted);
+  font-size:10px;font-weight:750;letter-spacing:.03em;
+}
 .lnk{color:var(--brand-dark);text-decoration:none;font-weight:600}
 .lnk:hover{text-decoration:underline}
 .nav__short{display:none}
@@ -272,7 +280,8 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 .table .num,.table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .table .right,.table td.right{text-align:right;white-space:nowrap}
 .t-name{font-weight:600}
-.t-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+/* nowrap : sinon « Code CLI-003 » ou « Ouvrir WhatsApp » se coupent en deux */
+.t-sub{font-size:12.5px;color:var(--muted);margin-top:2px;white-space:nowrap}
 
 /* contenance (12 ml, 1 L…) — mise en avant sous le nom */
 .size{
