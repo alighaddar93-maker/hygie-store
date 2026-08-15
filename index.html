@@ -34,7 +34,7 @@
       </button>
       <button class="nav__item" data-view="products">
         <svg viewBox="0 0 24 24"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11L12 2Zm0 2.2L5.6 7.4 12 10.6l6.4-3.2L12 4.2ZM5 9.1v7.2l6 3v-7.2l-6-3Zm14 0-6 3v7.2l6-3V9.1Z"/></svg>
-        <span>Produits</span>
+        <span>Articles</span>
       </button>
       <button class="nav__item" data-view="movements">
         <svg viewBox="0 0 24 24"><path d="M7 3 3 7h3v7h2V7h3L7 3Zm10 18 4-4h-3v-7h-2v7h-3l4 4Z"/></svg>
@@ -73,11 +73,19 @@
 
       <div class="kpis" id="kpis"></div>
 
+      <div class="card" style="margin-bottom:18px">
+        <div class="card__head">
+          <h2>Catégories</h2>
+          <button class="link" id="btnNewCategory">+ Nouvelle catégorie</button>
+        </div>
+        <div class="cats" id="catTiles"></div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card__head">
             <h2>Stock bas</h2>
-            <button class="link" data-goto="products">Voir les produits</button>
+            <button class="link" data-goto="products">Voir les articles</button>
           </div>
           <div id="lowStockList"></div>
         </div>
@@ -95,12 +103,12 @@
     <section class="view" id="view-products">
       <header class="page">
         <div>
-          <h1>Produits</h1>
+          <h1>Articles</h1>
           <p class="page__sub" id="productsCount"></p>
         </div>
         <button class="btn btn--primary" id="btnNewProduct">
           <svg viewBox="0 0 24 24"><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6Z"/></svg>
-          Nouveau produit
+          Nouvel article
         </button>
       </header>
 
@@ -110,6 +118,7 @@
           <input type="search" id="productSearch" placeholder="Rechercher un produit, une référence…">
         </div>
         <select id="categoryFilter" class="select"><option value="">Toutes les catégories</option></select>
+        <select id="supplierFilter" class="select"><option value="">Tous les fournisseurs</option></select>
         <select id="stockFilter" class="select">
           <option value="">Tous les stocks</option>
           <option value="low">Stock bas</option>
@@ -122,8 +131,9 @@
           <table class="table" id="productsTable">
             <thead>
               <tr>
-                <th>Produit</th>
+                <th>Article</th>
                 <th>Catégorie</th>
+                <th>Fournisseur</th>
                 <th class="num">Prix achat</th>
                 <th class="num">Prix vente</th>
                 <th class="num">Stock</th>
@@ -255,6 +265,15 @@
         </div>
 
         <div class="card">
+          <div class="card__head">
+            <h2>Catégories</h2>
+            <button class="link" id="btnNewCategory2">+ Nouvelle</button>
+          </div>
+          <p class="hint">Créez vos rayons (Parfums, Soins, Ménage…). Ils apparaissent sur le tableau de bord et servent à classer les articles.</p>
+          <div id="catManager"></div>
+        </div>
+
+        <div class="card">
           <div class="card__head"><h2>Sauvegarde des données</h2></div>
           <p class="hint">Les données sont stockées uniquement sur cette tablette. Faites une sauvegarde régulièrement et gardez le fichier en lieu sûr.</p>
           <div class="stack">
@@ -276,13 +295,13 @@
 
         <div class="card">
           <div class="card__head"><h2>Démarrage rapide</h2></div>
-          <p class="hint">Charger un jeu de produits d'exemple pour tester l'application. Ceci ajoute des produits, sans supprimer les vôtres.</p>
-          <button class="btn" id="btnSeed">Charger des produits d'exemple</button>
+          <p class="hint">Charger des catégories et des articles d'exemple pour tester l'application. Ceci ajoute des articles, sans supprimer les vôtres.</p>
+          <button class="btn" id="btnSeed">Charger des articles d'exemple</button>
         </div>
 
         <div class="card card--danger">
           <div class="card__head"><h2>Zone sensible</h2></div>
-          <p class="hint">Efface définitivement tous les produits, mouvements et ventes de cette tablette.</p>
+          <p class="hint">Efface définitivement toutes les catégories, articles, mouvements et ventes de cette tablette.</p>
           <button class="btn btn--danger" id="btnReset">Tout effacer</button>
         </div>
       </div>

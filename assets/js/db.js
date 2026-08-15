@@ -6,7 +6,7 @@
 
 const DB = (() => {
   const NAME = 'hygie-store';
-  const VERSION = 1;
+  const VERSION = 2;
   let _db = null;
 
   function open() {
@@ -16,6 +16,7 @@ const DB = (() => {
 
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
+        const tr = e.target.transaction;
 
         if (!db.objectStoreNames.contains('products')) {
           const s = db.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
@@ -33,6 +34,26 @@ const DB = (() => {
         }
         if (!db.objectStoreNames.contains('meta')) {
           db.createObjectStore('meta', { keyPath: 'key' });
+        }
+
+        // v2 : catégories créées par l'utilisateur
+        if (!db.objectStoreNames.contains('categories')) {
+          const s = db.createObjectStore('categories', { keyPath: 'id', autoIncrement: true });
+          s.createIndex('name', 'name');
+
+          // reprise des catégories déjà saisies librement sur les produits
+          if (e.oldVersion >= 1) {
+            tr.objectStore('products').getAll().onsuccess = (ev) => {
+              const seen = new Set();
+              (ev.target.result || []).forEach(p => {
+                const n = (p.category || '').trim();
+                if (n && !seen.has(n.toLowerCase())) {
+                  seen.add(n.toLowerCase());
+                  s.add({ name: n, createdAt: new Date().toISOString() });
+                }
+              });
+            };
+          }
         }
       };
 
@@ -162,14 +183,14 @@ const DB = (() => {
 
   /* --- sauvegarde / restauration --- */
   async function exportAll() {
-    const [products, movements, sales, settings] = await Promise.all([
-      all('products'), all('movements'), all('sales'), getSettings()
+    const [products, movements, sales, categories, settings] = await Promise.all([
+      all('products'), all('movements'), all('sales'), all('categories'), getSettings()
     ]);
     return {
       app: 'hygie-store',
       version: VERSION,
       exportedAt: new Date().toISOString(),
-      settings, products, movements, sales
+      settings, products, movements, sales, categories
     };
   }
 
@@ -179,8 +200,8 @@ const DB = (() => {
     }
     const db = await open();
     await new Promise((resolve, reject) => {
-      const t = db.transaction(['products', 'movements', 'sales', 'meta'], 'readwrite');
-      ['products', 'movements', 'sales'].forEach(name => {
+      const t = db.transaction(['products', 'movements', 'sales', 'categories', 'meta'], 'readwrite');
+      ['products', 'movements', 'sales', 'categories'].forEach(name => {
         const store = t.objectStore(name);
         store.clear();
         (data[name] || []).forEach(row => store.put(row));
@@ -192,9 +213,42 @@ const DB = (() => {
   }
 
   async function resetAll() {
-    await Promise.all([clear('products'), clear('movements'), clear('sales')]);
+    await Promise.all([clear('products'), clear('movements'), clear('sales'), clear('categories')]);
+  }
+
+  /* --- catégories -------------------------------------------------------
+     Le nom de la catégorie est recopié sur chaque produit : renommer ou
+     supprimer une catégorie doit donc mettre les produits à jour aussi.
+  ---------------------------------------------------------------------- */
+  function updateProductsCategory(oldName, newName) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const t = db.transaction('products', 'readwrite');
+      const store = t.objectStore('products');
+      store.getAll().onsuccess = (e) => {
+        (e.target.result || []).forEach(p => {
+          if (p.category === oldName) { p.category = newName; store.put(p); }
+        });
+      };
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    }));
+  }
+
+  async function renameCategory(id, newName) {
+    const cat = await get('categories', id);
+    if (!cat) return;
+    await put('categories', { ...cat, name: newName });
+    await updateProductsCategory(cat.name, newName);
+  }
+
+  async function deleteCategory(id) {
+    const cat = await get('categories', id);
+    if (!cat) return;
+    await del('categories', id);
+    await updateProductsCategory(cat.name, '');
   }
 
   return { open, all, get, put, add, del, clear, getSettings, saveSettings,
-           applyMovement, checkout, exportAll, importAll, resetAll, DEFAULT_SETTINGS };
+           applyMovement, checkout, exportAll, importAll, resetAll,
+           renameCategory, deleteCategory, DEFAULT_SETTINGS };
 })();

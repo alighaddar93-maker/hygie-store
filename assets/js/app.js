@@ -10,6 +10,7 @@ const state = {
   products: [],
   movements: [],
   sales: [],
+  categories: [],
   cart: [],           // [{productId, name, price, qty, stock}]
   view: 'dashboard'
 };
@@ -95,23 +96,114 @@ function confirmDialog(title, text, submitLabel, onYes) {
 /* ---------------- chargement / rendu ---------------- */
 
 async function refresh() {
-  const [settings, products, movements, sales] = await Promise.all([
-    DB.getSettings(), DB.all('products'), DB.all('movements'), DB.all('sales')
+  const [settings, products, movements, sales, categories] = await Promise.all([
+    DB.getSettings(), DB.all('products'), DB.all('movements'), DB.all('sales'), DB.all('categories')
   ]);
   state.settings = settings;
   state.products = products.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   state.movements = movements.sort((a, b) => b.date.localeCompare(a.date));
   state.sales = sales.sort((a, b) => b.date.localeCompare(a.date));
+  state.categories = categories.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 
   $('#brandName').textContent = settings.shopName;
   document.title = settings.shopName + ' — Gestion de stock';
 
   renderDashboard();
+  renderCategoryTiles();
+  renderCatManager();
   renderProducts();
   renderMovements();
   renderPos();
   renderCart();
   fillSettingsForm();
+}
+
+/* ---------- catégories ---------- */
+
+// nombre d'articles et valeur du stock pour une catégorie donnée
+function catStats(name) {
+  const items = state.products.filter(p => (p.category || '') === name);
+  return {
+    count: items.length,
+    stock: items.reduce((s, p) => s + p.qty, 0),
+    low: items.filter(p => p.qty <= p.minQty).length
+  };
+}
+
+function renderCategoryTiles() {
+  const tiles = state.categories.map(c => {
+    const s = catStats(c.name);
+    return `<button class="cat" data-cat="${esc(c.name)}">
+      <span class="cat__ini">${esc(c.name.trim().charAt(0) || '?')}</span>
+      <span class="cat__txt">
+        <span class="cat__name">${esc(c.name)}</span>
+        <span class="cat__sub">${s.count} article${s.count > 1 ? 's' : ''} · ${num(s.stock)} en stock${s.low ? ' · ⚠ ' + s.low : ''}</span>
+      </span></button>`;
+  });
+
+  const orphans = catStats('');
+  if (orphans.count) {
+    tiles.push(`<button class="cat cat--none" data-cat="__none__">
+      <span class="cat__ini">?</span>
+      <span class="cat__txt">
+        <span class="cat__name">Sans catégorie</span>
+        <span class="cat__sub">${orphans.count} article${orphans.count > 1 ? 's' : ''} à classer</span>
+      </span></button>`);
+  }
+
+  tiles.push(`<button class="cat cat--add" id="tileAddCat">+ Nouvelle catégorie</button>`);
+  $('#catTiles').innerHTML = tiles.join('');
+}
+
+function renderCatManager() {
+  $('#catManager').innerHTML = state.categories.length
+    ? state.categories.map(c => {
+        const s = catStats(c.name);
+        return `<div class="cat-row">
+          <div class="cat-row__main">
+            <div class="cat-row__name">${esc(c.name)}</div>
+            <div class="cat-row__sub">${s.count} article${s.count > 1 ? 's' : ''}</div>
+          </div>
+          <button class="icon-btn" title="Renommer" data-cat-edit="${c.id}">
+            <svg viewBox="0 0 24 24"><path d="M3 17.2V21h3.8L17.8 10 14 6.2 3 17.2ZM20.7 7.1a1 1 0 0 0 0-1.4l-2.4-2.4a1 1 0 0 0-1.4 0L15 5.2 18.8 9l1.9-1.9Z"/></svg></button>
+          <button class="icon-btn icon-btn--danger" title="Supprimer" data-cat-del="${c.id}">
+            <svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12ZM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4Z"/></svg></button>
+        </div>`;
+      }).join('')
+    : `<p class="hint" style="margin:0">Aucune catégorie pour le moment.</p>`;
+}
+
+function openCategoryModal(cat) {
+  const editing = !!cat;
+  openModal({
+    title: editing ? 'Renommer la catégorie' : 'Nouvelle catégorie',
+    body: `<label class="lbl">Nom de la catégorie *
+        <input class="input" id="cName" type="text" value="${esc(cat ? cat.name : '')}" placeholder="Ex : Parfums">
+      </label>`,
+    submitLabel: editing ? 'Renommer' : 'Créer',
+    onSubmit: async () => {
+      const name = $('#cName').value.trim();
+      if (!name) { toast('Le nom est obligatoire', 'err'); return; }
+      const clash = state.categories.some(c =>
+        c.name.toLowerCase() === name.toLowerCase() && (!editing || c.id !== cat.id));
+      if (clash) { toast('Cette catégorie existe déjà', 'err'); return; }
+
+      if (editing) { await DB.renameCategory(cat.id, name); toast('Catégorie renommée', 'ok'); }
+      else { await DB.add('categories', { name, createdAt: new Date().toISOString() }); toast('Catégorie créée', 'ok'); }
+      closeModal();
+      await refresh();
+    }
+  });
+}
+
+// clic sur une tuile → écran Articles filtré sur cette catégorie
+function showCategory(name) {
+  $('#categoryFilter').value = name === '__none__' ? '__none__' : name;
+  $('#productSearch').value = '';
+  $('#supplierFilter').value = '';
+  $('#stockFilter').value = '';
+  goto('products');
+  renderProducts();
 }
 
 /* ---------- tableau de bord ---------- */
@@ -172,25 +264,38 @@ function kpi(kind, path, value, label) {
 function renderProducts() {
   const q = $('#productSearch').value.trim().toLowerCase();
   const cat = $('#categoryFilter').value;
+  const sup = $('#supplierFilter').value;
   const stock = $('#stockFilter').value;
 
-  // options de catégorie
-  const cats = [...new Set(state.products.map(p => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-  const sel = $('#categoryFilter');
-  sel.innerHTML = '<option value="">Toutes les catégories</option>' +
-    cats.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  // options de catégorie : celles créées + celles restées sur des articles
+  const catNames = [...new Set([
+    ...state.categories.map(c => c.name),
+    ...state.products.map(p => p.category).filter(Boolean)
+  ])].sort((a, b) => a.localeCompare(b, 'fr'));
+  $('#categoryFilter').innerHTML = '<option value="">Toutes les catégories</option>' +
+    catNames.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('') +
+    `<option value="__none__"${cat === '__none__' ? ' selected' : ''}>Sans catégorie</option>`;
+
+  // options de fournisseur
+  const sups = [...new Set(state.products.map(p => p.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+  $('#supplierFilter').innerHTML = '<option value="">Tous les fournisseurs</option>' +
+    sups.map(s => `<option value="${esc(s)}"${s === sup ? ' selected' : ''}>${esc(s)}</option>`).join('');
 
   const rows = state.products.filter(p => {
-    if (cat && p.category !== cat) return false;
+    if (cat === '__none__' && p.category) return false;
+    if (cat && cat !== '__none__' && p.category !== cat) return false;
+    if (sup && p.supplier !== sup) return false;
     if (stock === 'low' && !(p.qty <= p.minQty && p.qty > 0)) return false;
     if (stock === 'out' && p.qty > 0) return false;
-    if (q && !(p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q))) return false;
+    if (q && !(p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q)
+               || (p.supplier || '').toLowerCase().includes(q))) return false;
     return true;
   });
 
+  const filtre = cat === '__none__' ? ' · sans catégorie' : cat ? ' · ' + cat : '';
   $('#productsCount').textContent = state.products.length
-    ? `${rows.length} produit${rows.length > 1 ? 's' : ''} affiché${rows.length > 1 ? 's' : ''} sur ${state.products.length}`
-    : 'Aucun produit pour le moment';
+    ? `${rows.length} article${rows.length > 1 ? 's' : ''} sur ${state.products.length}${filtre}`
+    : 'Aucun article pour le moment';
 
   $('#productsBody').innerHTML = rows.length ? rows.map(p => `
     <tr>
@@ -199,6 +304,7 @@ function renderProducts() {
         ${p.sku ? `<div class="t-sub">Réf. ${esc(p.sku)}</div>` : ''}
       </td>
       <td>${p.category ? `<span class="tag">${esc(p.category)}</span>` : '<span class="t-sub">—</span>'}</td>
+      <td>${p.supplier ? esc(p.supplier) : '<span class="t-sub">—</span>'}</td>
       <td class="num">${money(p.purchasePrice)}</td>
       <td class="num">${money(p.salePrice)}</td>
       <td class="num">${stockBadge(p)}</td>
@@ -215,7 +321,7 @@ function renderProducts() {
         </span>
       </td>
     </tr>`).join('')
-    : `<tr><td colspan="6">${state.products.length
+    : `<tr><td colspan="7">${state.products.length
         ? emptyState('Aucun résultat', 'Modifiez la recherche ou les filtres.')
         : emptyState('Votre catalogue est vide', 'Cliquez sur « Nouveau produit » pour commencer.')}</td></tr>`;
 }
@@ -306,18 +412,30 @@ function fillSettingsForm() {
 /* ---------------- formulaires ---------------- */
 
 function productForm(p = {}) {
-  const cats = [...new Set(state.products.map(x => x.category).filter(Boolean))].sort();
+  const catNames = [...new Set([
+    ...state.categories.map(c => c.name),
+    ...(p.category ? [p.category] : [])
+  ])].sort((a, b) => a.localeCompare(b, 'fr'));
+  const sups = [...new Set(state.products.map(x => x.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+
   return `
   <div class="grid-form">
-    <label class="lbl span2">Nom du produit *
-      <input class="input" id="fName" type="text" value="${esc(p.name || '')}" placeholder="Ex : Gel hydroalcoolique 500 ml">
+    <label class="lbl span2">Nom de l'article *
+      <input class="input" id="fName" type="text" value="${esc(p.name || '')}" placeholder="Ex : Parfum Oud 100 ml">
     </label>
-    <label class="lbl">Référence / code
-      <input class="input" id="fSku" type="text" value="${esc(p.sku || '')}" placeholder="Ex : HYG-001">
+    <label class="lbl">Code / référence
+      <input class="input" id="fSku" type="text" value="${esc(p.sku || '')}" placeholder="Ex : PAR-001">
     </label>
     <label class="lbl">Catégorie
-      <input class="input" id="fCategory" type="text" list="catList" value="${esc(p.category || '')}" placeholder="Ex : Hygiène des mains">
-      <datalist id="catList">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+      <select class="select" id="fCategory">
+        <option value="">— Sans catégorie —</option>
+        ${catNames.map(c => `<option value="${esc(c)}"${c === (p.category || '') ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+        <option value="__new__">+ Créer une catégorie…</option>
+      </select>
+    </label>
+    <label class="lbl span2">Fournisseur — chez qui l'article est acheté
+      <input class="input" id="fSupplier" type="text" list="supList" value="${esc(p.supplier || '')}" placeholder="Ex : Dubaï Cosmetics, Marché Mont-Bouët…">
+      <datalist id="supList">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     </label>
     <label class="lbl">Prix d'achat (${esc(state.settings.currency)})
       <input class="input" id="fBuy" type="number" min="0" step="1" inputmode="decimal" value="${p.purchasePrice ?? 0}">
@@ -340,17 +458,29 @@ function productForm(p = {}) {
 function openProductModal(product) {
   const editing = !!product;
   openModal({
-    title: editing ? 'Modifier le produit' : 'Nouveau produit',
+    title: editing ? "Modifier l'article" : 'Nouvel article',
     body: productForm(product || {}),
-    submitLabel: editing ? 'Enregistrer' : 'Ajouter le produit',
+    submitLabel: editing ? 'Enregistrer' : "Ajouter l'article",
     onSubmit: async () => {
       const name = $('#fName').value.trim();
-      if (!name) { toast('Le nom du produit est obligatoire', 'err'); $('#fName').focus(); return; }
+      if (!name) { toast("Le nom de l'article est obligatoire", 'err'); $('#fName').focus(); return; }
+
+      // une catégorie saisie à la volée est créée avant l'enregistrement
+      let category = $('#fCategory').value;
+      const fresh = $('#fNewCat');
+      if (fresh && fresh.value.trim()) {
+        category = fresh.value.trim();
+        if (!state.categories.some(c => c.name.toLowerCase() === category.toLowerCase())) {
+          await DB.add('categories', { name: category, createdAt: new Date().toISOString() });
+        }
+      }
+      if (category === '__new__') category = '';
 
       const data = {
         name,
         sku: $('#fSku').value.trim(),
-        category: $('#fCategory').value.trim(),
+        supplier: $('#fSupplier').value.trim(),
+        category,
         purchasePrice: Math.max(0, Number($('#fBuy').value) || 0),
         salePrice: Math.max(0, Number($('#fSell').value) || 0),
         qty: Math.max(0, Math.round(Number($('#fQty').value) || 0)),
@@ -382,11 +512,22 @@ function openProductModal(product) {
             unitPrice: data.purchasePrice, note: 'Stock initial'
           });
         }
-        toast('Produit ajouté', 'ok');
+        toast('Article ajouté', 'ok');
       }
       closeModal();
       await refresh();
     }
+  });
+
+  // « + Créer une catégorie… » fait apparaître un champ de saisie
+  $('#fCategory').addEventListener('change', (e) => {
+    if (e.target.value !== '__new__' || $('#fNewCat')) return;
+    const box = document.createElement('label');
+    box.className = 'lbl';
+    box.innerHTML = `Nom de la nouvelle catégorie
+      <input class="input" id="fNewCat" type="text" placeholder="Ex : Parfums">`;
+    e.target.closest('.lbl').after(box);
+    $('#fNewCat').focus();
   });
 }
 
@@ -543,10 +684,10 @@ async function exportJson() {
 }
 
 function exportCsv() {
-  const head = ['Nom', 'Reference', 'Categorie', 'Unite', 'Prix achat', 'Prix vente', 'Stock', 'Seuil alerte', 'Valeur stock'];
+  const head = ['Nom', 'Code', 'Categorie', 'Fournisseur', 'Unite', 'Prix achat', 'Prix vente', 'Stock', 'Seuil alerte', 'Valeur stock'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = state.products.map(p => [
-    p.name, p.sku, p.category, p.unit, p.purchasePrice, p.salePrice, p.qty, p.minQty, p.qty * (p.purchasePrice || 0)
+    p.name, p.sku, p.category, p.supplier, p.unit, p.purchasePrice, p.salePrice, p.qty, p.minQty, p.qty * (p.purchasePrice || 0)
   ].map(cell).join(';'));
   // BOM = accents corrects à l'ouverture dans Excel
   download(`produits-hygie-store-${stamp()}.csv`, '﻿' + [head.map(cell).join(';'), ...lines].join('\r\n'), 'text/csv');
@@ -554,29 +695,39 @@ function exportCsv() {
 }
 
 const SEED = [
-  ['Gel hydroalcoolique 500 ml', 'HYG-001', 'Hygiène des mains', 2500, 4000, 24, 6, 'pcs'],
-  ['Savon liquide antibactérien 1 L', 'HYG-002', 'Hygiène des mains', 3200, 5000, 12, 5, 'pcs'],
-  ['Masques chirurgicaux (boîte de 50)', 'PRO-010', 'Protection', 3000, 5500, 8, 10, 'boîte'],
-  ['Gants nitrile M (boîte de 100)', 'PRO-011', 'Protection', 6500, 10000, 5, 6, 'boîte'],
-  ['Papier hygiénique (pack de 12)', 'MEN-020', 'Ménage', 4000, 6500, 30, 8, 'pack'],
-  ['Eau de javel 2 L', 'MEN-021', 'Ménage', 1200, 2000, 40, 10, 'pcs'],
-  ['Désinfectant surfaces 5 L', 'MEN-022', 'Ménage', 7000, 11000, 6, 4, 'bidon'],
-  ['Serviettes hygiéniques (pack)', 'SOI-030', 'Soins', 1500, 2500, 22, 8, 'pack'],
-  ['Coton-tiges (300 pcs)', 'SOI-031', 'Soins', 700, 1500, 3, 10, 'boîte'],
-  ['Lingettes désinfectantes (80)', 'SOI-032', 'Soins', 1800, 3000, 15, 6, 'paquet']
+  ['Parfum Oud Royal 100 ml', 'PAR-001', 'Parfums', 'Dubaï Cosmetics', 18000, 32000, 12, 4, 'flacon'],
+  ['Eau de toilette Fleur 50 ml', 'PAR-002', 'Parfums', 'Dubaï Cosmetics', 9000, 16000, 8, 5, 'flacon'],
+  ['Déodorant spray 150 ml', 'PAR-003', 'Parfums', 'Sodima Libreville', 1800, 3500, 3, 8, 'pcs'],
+  ['Gel hydroalcoolique 500 ml', 'HYG-001', 'Hygiène des mains', 'Sodima Libreville', 2500, 4000, 24, 6, 'pcs'],
+  ['Savon liquide antibactérien 1 L', 'HYG-002', 'Hygiène des mains', 'Sodima Libreville', 3200, 5000, 12, 5, 'pcs'],
+  ['Masques chirurgicaux (boîte de 50)', 'PRO-010', 'Protection', 'Medipharm Gabon', 3000, 5500, 8, 10, 'boîte'],
+  ['Gants nitrile M (boîte de 100)', 'PRO-011', 'Protection', 'Medipharm Gabon', 6500, 10000, 5, 6, 'boîte'],
+  ['Papier hygiénique (pack de 12)', 'MEN-020', 'Ménage', 'Marché Mont-Bouët', 4000, 6500, 30, 8, 'pack'],
+  ['Eau de javel 2 L', 'MEN-021', 'Ménage', 'Marché Mont-Bouët', 1200, 2000, 40, 10, 'pcs'],
+  ['Crème hydratante corps 400 ml', 'SOI-030', 'Soins', 'Dubaï Cosmetics', 4500, 8000, 15, 6, 'pcs'],
+  ['Coton-tiges (300 pcs)', 'SOI-031', 'Soins', 'Marché Mont-Bouët', 700, 1500, 3, 10, 'boîte'],
+  ['Lingettes désinfectantes (80)', 'SOI-032', 'Soins', 'Sodima Libreville', 1800, 3000, 15, 6, 'paquet']
 ];
 
 async function seed() {
   const now = new Date().toISOString();
-  for (const [name, sku, category, purchasePrice, salePrice, qty, minQty, unit] of SEED) {
+
+  // les catégories d'abord, pour qu'elles apparaissent sur le tableau de bord
+  for (const name of [...new Set(SEED.map(r => r[2]))]) {
+    if (!state.categories.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+      await DB.add('categories', { name, createdAt: now });
+    }
+  }
+
+  for (const [name, sku, category, supplier, purchasePrice, salePrice, qty, minQty, unit] of SEED) {
     if (state.products.some(p => p.sku === sku)) continue;
     const id = await DB.add('products', {
-      name, sku, category, purchasePrice, salePrice, qty: 0, minQty, unit,
+      name, sku, category, supplier, purchasePrice, salePrice, qty: 0, minQty, unit,
       createdAt: now, updatedAt: now
     });
     await DB.applyMovement({ productId: id, type: 'in', qty, unitPrice: purchasePrice, note: 'Stock initial' });
   }
-  toast('Produits d\'exemple chargés', 'ok');
+  toast('Articles d\'exemple chargés', 'ok');
   await refresh();
 }
 
@@ -624,23 +775,44 @@ function bind() {
     const restock = t.closest('[data-restock]');
     if (restock) { goto('movements'); return openMovementModal('in', restock.dataset.restock); }
 
+    // catégories
+    const tile = t.closest('[data-cat]');
+    if (tile) return showCategory(tile.dataset.cat);
+    if (t.closest('#tileAddCat') || t.closest('#btnNewCategory') || t.closest('#btnNewCategory2')) {
+      return openCategoryModal(null);
+    }
+    const catEdit = t.closest('[data-cat-edit]');
+    if (catEdit) return openCategoryModal(state.categories.find(c => c.id === Number(catEdit.dataset.catEdit)));
+    const catDel = t.closest('[data-cat-del]');
+    if (catDel) {
+      const c = state.categories.find(x => x.id === Number(catDel.dataset.catDel));
+      const n = catStats(c.name).count;
+      return confirmDialog('Supprimer la catégorie',
+        n === 0 ? `« ${c.name} » sera supprimée.`
+        : n === 1 ? `« ${c.name} » sera supprimée. L'article de cette catégorie ne sera pas supprimé : il passera simplement « sans catégorie ».`
+        : `« ${c.name} » sera supprimée. Les ${n} articles de cette catégorie ne seront pas supprimés : ils passeront simplement « sans catégorie ».`,
+        'Supprimer',
+        async () => { await DB.deleteCategory(c.id); toast('Catégorie supprimée', 'ok'); await refresh(); });
+    }
+
     const del = t.closest('[data-del]');
     if (del) {
       const p = state.products.find(x => x.id === Number(del.dataset.del));
-      return confirmDialog('Supprimer le produit',
+      return confirmDialog("Supprimer l'article",
         `« ${p.name} » sera supprimé définitivement. Son historique de mouvements est conservé.`,
         'Supprimer',
         async () => {
           await DB.del('products', p.id);
           state.cart = state.cart.filter(i => i.productId !== p.id);
-          toast('Produit supprimé', 'ok');
+          toast('Article supprimé', 'ok');
           await refresh();
         });
     }
   });
 
   // filtres
-  ['#productSearch', '#categoryFilter', '#stockFilter'].forEach(s => $(s).addEventListener('input', renderProducts));
+  ['#productSearch', '#categoryFilter', '#supplierFilter', '#stockFilter']
+    .forEach(s => $(s).addEventListener('input', renderProducts));
   ['#moveSearch', '#moveTypeFilter', '#movePeriodFilter'].forEach(s => $(s).addEventListener('input', renderMovements));
   $('#posSearch').addEventListener('input', renderPos);
 
