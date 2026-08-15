@@ -34,14 +34,30 @@ Puis ouvrir **http://localhost:4790** dans le navigateur.
 
 | Écran | Rôle |
 |---|---|
-| **Tableau de bord** | Nombre de produits, valeur totale du stock, produits à réapprovisionner, recettes du jour, derniers mouvements |
-| **Produits** | Catalogue complet : nom, référence, catégorie, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (stock bas / rupture) |
+| **Tableau de bord** | Valeur du stock, articles à réapprovisionner, recettes du jour, derniers mouvements, et **vos catégories en tuiles cliquables** |
+| **Articles** | Catalogue complet : **photo**, nom, code, catégorie, **fournisseur**, prix d'achat, prix de vente, stock, seuil d'alerte. Recherche et filtres (catégorie / fournisseur / stock bas / rupture) |
 | **Mouvements** | Entrées et sorties de stock avec motif, historique complet filtrable par type et par période |
 | **Ventes** | Caisse tactile : on touche les produits, le ticket se remplit, « Encaisser » décrémente le stock automatiquement |
 | **Réglages** | Nom de la boutique, devise, seuil par défaut, sauvegarde / restauration, export Excel |
 
 Les stocks ne peuvent jamais passer sous zéro : une sortie ou une vente
 supérieure au stock disponible est refusée.
+
+### Catégories
+
+Vous créez vos propres rayons (Parfums, Soins, Ménage…) depuis le tableau de
+bord, les réglages, ou directement dans la fiche article. Un clic sur une tuile
+affiche les articles du rayon. Renommer une catégorie met tous ses articles à
+jour ; la supprimer ne supprime **aucun** article (ils passent « sans catégorie »).
+
+### Photos
+
+Chaque article accepte une photo, prise avec la caméra de la tablette ou
+choisie dans la galerie. Elle est automatiquement réduite (700 px, ~50 Ko) pour
+ne pas saturer la mémoire, et s'affiche en vignette dans le catalogue ainsi que
+sur les cartes de la caisse. Un clic sur la vignette l'affiche en grand.
+
+L'espace occupé est indiqué dans **Réglages → Sauvegarde des données**.
 
 ---
 

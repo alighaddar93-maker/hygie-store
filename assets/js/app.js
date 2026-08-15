@@ -46,6 +46,55 @@ function stockBadge(p) {
   return `<span class="badge badge--ok">${num(p.qty)} ${esc(p.unit || '')}</span>`;
 }
 
+/* Réduit et compresse la photo avant de l'enregistrer : une photo de tablette
+   fait 3-5 Mo, on la ramène à ~50 Ko pour ne pas saturer la mémoire locale. */
+const PHOTO_MAX = 700;
+const PHOTO_QUALITY = 0.72;
+
+async function compressPhoto(file) {
+  const draw = (img, w, h) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', PHOTO_QUALITY);
+  };
+  const size = (sw, sh) => {
+    const s = Math.min(1, PHOTO_MAX / Math.max(sw, sh));
+    return [Math.round(sw * s), Math.round(sh * s)];
+  };
+
+  // createImageBitmap redresse aussi les photos prises de travers (EXIF)
+  if (window.createImageBitmap) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const [w, h] = size(bmp.width, bmp.height);
+      const out = draw(bmp, w, h);
+      bmp.close();
+      return out;
+    } catch (_) { /* on bascule sur la méthode de secours */ }
+  }
+
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const [w, h] = size(img.naturalWidth, img.naturalHeight);
+      resolve(draw(img, w, h));
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
+    img.src = url;
+  });
+}
+
+const NO_PHOTO_SVG = `<svg viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v10h16V7H4Zm3 8 3-4 2 2.5L15 10l3 5H7Zm1.5-5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>`;
+
+function thumb(p) {
+  return p.photo
+    ? `<img class="thumb" src="${p.photo}" alt="${esc(p.name)}" data-photo="${p.id}" loading="lazy">`
+    : `<span class="thumb thumb--none">${NO_PHOTO_SVG}</span>`;
+}
+
 function emptyState(title, text) {
   return `<div class="empty">
     <svg viewBox="0 0 24 24"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11L12 2Zm0 2.2L5.6 7.4 12 10.6l6.4-3.2L12 4.2ZM5 9.1v7.2l6 3v-7.2l-6-3Zm14 0-6 3v7.2l6-3V9.1Z"/></svg>
@@ -230,6 +279,7 @@ function renderDashboard() {
   $('#lowStockList').innerHTML = low.length
     ? low.sort((a, b) => a.qty - b.qty).slice(0, 8).map(p => `
         <div class="list__row">
+          ${thumb(p)}
           <div class="list__main">
             <div class="list__name">${esc(p.name)}</div>
             <div class="list__sub">Seuil d'alerte : ${num(p.minQty)} ${esc(p.unit || '')}</div>
@@ -300,8 +350,13 @@ function renderProducts() {
   $('#productsBody').innerHTML = rows.length ? rows.map(p => `
     <tr>
       <td>
-        <div class="t-name">${esc(p.name)}</div>
-        ${p.sku ? `<div class="t-sub">Réf. ${esc(p.sku)}</div>` : ''}
+        <div class="t-cell">
+          ${thumb(p)}
+          <div>
+            <div class="t-name">${esc(p.name)}</div>
+            ${p.sku ? `<div class="t-sub">Réf. ${esc(p.sku)}</div>` : ''}
+          </div>
+        </div>
       </td>
       <td>${p.category ? `<span class="tag">${esc(p.category)}</span>` : '<span class="t-sub">—</span>'}</td>
       <td>${p.supplier ? esc(p.supplier) : '<span class="t-sub">—</span>'}</td>
@@ -367,7 +422,8 @@ function renderPos() {
   $('#salesSub').textContent = `${todaySales.length} vente${todaySales.length > 1 ? 's' : ''} aujourd'hui · ${money(revenue)}`;
 
   $('#posGrid').innerHTML = list.length ? list.map(p => `
-    <button class="pcard" data-add="${p.id}" ${p.qty <= 0 ? 'disabled' : ''}>
+    <button class="pcard ${p.photo ? 'pcard--photo' : ''}" data-add="${p.id}" ${p.qty <= 0 ? 'disabled' : ''}>
+      ${p.photo ? `<img class="pcard__img" src="${p.photo}" alt="" loading="lazy">` : ''}
       <div class="pcard__name">${esc(p.name)}</div>
       <div class="pcard__foot">
         <span class="pcard__price">${money(p.salePrice)}</span>
@@ -407,6 +463,20 @@ function fillSettingsForm() {
   $('#setShopName').value = state.settings.shopName;
   $('#setCurrency').value = state.settings.currency;
   $('#setMinQty').value = state.settings.defaultMinQty;
+
+  const withPhoto = state.products.filter(p => p.photo).length;
+  const info = $('#storageInfo');
+  info.textContent = `${withPhoto} article${withPhoto > 1 ? 's' : ''} avec photo.`;
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then(({ usage }) => {
+      if (typeof usage === 'number') {
+        const taille = usage >= 1048576
+          ? (usage / 1048576).toFixed(1) + ' Mo'
+          : Math.max(1, Math.round(usage / 1024)) + ' Ko';
+        info.textContent += ` Espace utilisé : ${taille}.`;
+      }
+    }).catch(() => {});
+  }
 }
 
 /* ---------------- formulaires ---------------- */
@@ -419,6 +489,20 @@ function productForm(p = {}) {
   const sups = [...new Set(state.products.map(x => x.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
 
   return `
+  <div class="photo" style="margin-bottom:18px">
+    <img class="photo__preview" id="fPhotoPreview" alt="" ${p.photo ? `src="${p.photo}"` : 'hidden'}>
+    <span class="photo__empty" id="fPhotoEmpty" ${p.photo ? 'hidden' : ''}>${NO_PHOTO_SVG}</span>
+    <div class="photo__actions">
+      <button type="button" class="btn" id="fPhotoPick">
+        <svg viewBox="0 0 24 24"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg>
+        ${p.photo ? 'Changer la photo' : 'Ajouter une photo'}
+      </button>
+      <button type="button" class="btn" id="fPhotoClear" ${p.photo ? '' : 'hidden'}>Retirer la photo</button>
+      <span class="photo__hint">Caméra de la tablette ou galerie</span>
+    </div>
+    <input type="file" id="fPhotoInput" accept="image/*" hidden>
+  </div>
+
   <div class="grid-form">
     <label class="lbl span2">Nom de l'article *
       <input class="input" id="fName" type="text" value="${esc(p.name || '')}" placeholder="Ex : Parfum Oud 100 ml">
@@ -476,8 +560,10 @@ function openProductModal(product) {
       }
       if (category === '__new__') category = '';
 
+      const preview = $('#fPhotoPreview');
       const data = {
         name,
+        photo: preview.hidden ? '' : preview.src,
         sku: $('#fSku').value.trim(),
         supplier: $('#fSupplier').value.trim(),
         category,
@@ -518,6 +604,33 @@ function openProductModal(product) {
       await refresh();
     }
   });
+
+  // photo : sélection, compression, aperçu, retrait
+  const preview = $('#fPhotoPreview'), placeholder = $('#fPhotoEmpty'), clearBtn = $('#fPhotoClear');
+  const showPhoto = (src) => {
+    preview.src = src; preview.hidden = false;
+    placeholder.hidden = true; clearBtn.hidden = false;
+    $('#fPhotoPick').lastChild.textContent = ' Changer la photo ';
+  };
+
+  $('#fPhotoPick').onclick = () => $('#fPhotoInput').click();
+  $('#fPhotoInput').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast('Ce fichier n\'est pas une image', 'err'); return; }
+    try {
+      showPhoto(await compressPhoto(file));
+      toast('Photo ajoutée', 'ok');
+    } catch (err) {
+      toast('Photo illisible : ' + err.message, 'err');
+    }
+  };
+  clearBtn.onclick = () => {
+    preview.removeAttribute('src'); preview.hidden = true;
+    placeholder.hidden = false; clearBtn.hidden = true;
+    $('#fPhotoPick').lastChild.textContent = ' Ajouter une photo ';
+  };
 
   // « + Créer une catégorie… » fait apparaître un champ de saisie
   $('#fCategory').addEventListener('change', (e) => {
@@ -774,6 +887,13 @@ function bind() {
     if (mOut) return openMovementModal('out', mOut.dataset.moveOut);
     const restock = t.closest('[data-restock]');
     if (restock) { goto('movements'); return openMovementModal('in', restock.dataset.restock); }
+
+    // agrandir la photo d'un article
+    const ph = t.closest('[data-photo]');
+    if (ph) {
+      const p = state.products.find(x => x.id === Number(ph.dataset.photo));
+      return openModal({ title: p.name, body: `<img class="lightbox" src="${p.photo}" alt="${esc(p.name)}">` });
+    }
 
     // catégories
     const tile = t.closest('[data-cat]');
