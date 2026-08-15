@@ -3,21 +3,26 @@
    Feuille de style unique · optimisée tablette
    ============================================================ */
 
+/* Palette dérivée du logo Hygie Store (rose #BC7488).
+   Le rose du logo est trop clair pour porter du texte blanc (contraste 3,5:1) :
+   les boutons utilisent une version plus profonde du même ton, à 5,1:1. */
 :root{
-  --bg:#F3F6F8;
+  --bg:#F8F5F6;
   --surface:#FFFFFF;
-  --surface-2:#F8FAFB;
-  --ink:#0F1D26;
-  --ink-2:#3D5261;
-  --muted:#6E8494;
-  --line:#E2E9ED;
-  --line-2:#EDF2F5;
+  --surface-2:#FCF9FA;
+  --ink:#241A1E;
+  --ink-2:#55454C;
+  --muted:#7D6A73;
+  --line:#EAE2E5;
+  --line-2:#F3EDEF;
 
-  --brand:#0FA07F;
-  --brand-dark:#0B7A61;
-  --brand-soft:#E4F5F0;
-  --navy:#0F1D26;
-  --navy-2:#1A2E3B;
+  --brand:#A65370;
+  --brand-dark:#8C4159;
+  --brand-soft:#FAEDF1;
+  --brand-light:#E9A9BC;   /* rose clair, lisible sur la barre sombre (7:1) */
+  --logo:#BC7488;
+  --navy:#2A1B23;
+  --navy-2:#3D2932;
 
   --danger:#D93A38;
   --danger-soft:#FDECEC;
@@ -29,8 +34,8 @@
   --r-sm:8px;
   --r:12px;
   --r-lg:16px;
-  --shadow:0 1px 2px rgba(15,29,38,.05), 0 6px 20px rgba(15,29,38,.05);
-  --shadow-lg:0 20px 60px rgba(15,29,38,.18);
+  --shadow:0 1px 2px rgba(42,27,35,.06), 0 6px 20px rgba(42,27,35,.06);
+  --shadow-lg:0 20px 60px rgba(42,27,35,.20);
   --sidebar:248px;
 }
 
@@ -63,21 +68,21 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 .brand__logo{width:40px;height:40px;border-radius:11px;flex:none}
 .brand__txt{display:flex;flex-direction:column;line-height:1.25;min-width:0}
 .brand__txt strong{font-size:16px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand__txt span{font-size:12px;color:#8FA6B4}
+.brand__txt span{font-size:12px;color:#BFA6AF}
 
 .nav{display:flex;flex-direction:column;gap:4px}
 .nav__item{
   display:flex;align-items:center;gap:12px;
   padding:12px 14px;min-height:48px;
   background:none;border:0;border-radius:var(--r);
-  color:#B7C7D2;text-align:left;cursor:pointer;
+  color:#CBB6BE;text-align:left;cursor:pointer;
   font-size:15px;font-weight:500;
   transition:background .15s,color .15s;
 }
 .nav__item:hover{background:rgba(255,255,255,.06);color:#fff}
 .nav__item.is-active{background:var(--brand);color:#fff}
 .sidebar__foot{
-  margin-top:auto;font-size:12px;color:#7E96A5;line-height:1.4;
+  margin-top:auto;font-size:12px;color:#A08D96;line-height:1.4;
   display:flex;align-items:flex-start;gap:8px;padding:14px 10px 0;
   border-top:1px solid rgba(255,255,255,.08);
 }
@@ -102,7 +107,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
   font-size:15px;font-weight:550;cursor:pointer;
   transition:background .15s,border-color .15s,transform .06s;
 }
-.btn:hover{background:var(--surface-2);border-color:#D2DCE3}
+.btn:hover{background:var(--surface-2);border-color:#DFD2D7}
 .btn:active{transform:scale(.985)}
 .btn--primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .btn--primary:hover{background:var(--brand-dark);border-color:var(--brand-dark)}
@@ -138,7 +143,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 .input:focus,.select:focus,input:focus{outline:2px solid var(--brand);outline-offset:-1px}
 .select{
   appearance:none;padding-right:38px;cursor:pointer;
-  background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236E8494'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+  background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%237D6A73'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 10px center;background-size:20px;
 }
 .lbl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -279,7 +284,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 /* prix payé au fournisseur, en devise étrangère */
 .devise{
   display:inline-block;padding:1px 7px;border-radius:6px;
-  background:#EEF1F4;color:var(--ink-2);
+  background:#F2ECEE;color:var(--ink-2);
   font-size:12px;font-weight:650;white-space:nowrap;
 }
 .pcard__size{
@@ -298,7 +303,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 .badge--in{background:var(--ok-soft);color:#0B7A44}
 .badge--out{background:var(--warn-soft);color:var(--warn)}
 .badge--sale{background:var(--brand-soft);color:var(--brand-dark)}
-.badge--adjust{background:#EEF1F4;color:var(--ink-2)}
+.badge--adjust{background:#F2ECEE;color:var(--ink-2)}
 .tag{display:inline-block;padding:4px 9px;border-radius:7px;background:var(--line-2);color:var(--ink-2);font-size:12.5px}
 
 /* ---------------- Listes du tableau de bord ---------------- */
@@ -359,7 +364,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 /* ---------------- Modale ---------------- */
 .modal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:20px}
 .modal[hidden]{display:none}
-.modal__backdrop{position:absolute;inset:0;background:rgba(15,29,38,.45);backdrop-filter:blur(2px);animation:fade .15s}
+.modal__backdrop{position:absolute;inset:0;background:rgba(42,27,35,.45);backdrop-filter:blur(2px);animation:fade .15s}
 .modal__box{
   position:relative;width:100%;max-width:560px;max-height:calc(100dvh - 40px);
   background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);
@@ -410,11 +415,14 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
   /* 7 onglets : libellés courts pour rester lisibles */
   .nav__long{display:none}
   .nav__short{display:inline}
-  .nav__item.is-active{background:var(--navy-2);color:var(--brand)}
+  .nav__item.is-active{background:var(--navy-2);color:var(--brand-light)}
   .main{padding:22px 20px calc(90px + env(safe-area-inset-bottom));max-width:none}
   .pos{grid-template-columns:1fr}
   .ticket{position:static;max-height:none}
   .page h1{font-size:23px}
+  /* icône au-dessus : le montant dispose de toute la largeur et n'est plus coupé */
+  .kpi{flex-direction:column;align-items:flex-start;gap:12px;padding:16px}
+  .kpi__val{font-size:21px}
 }
 @media (max-width:640px){
   .main{padding:18px 14px calc(90px + env(safe-area-inset-bottom))}
