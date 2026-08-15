@@ -421,4 +421,53 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
   .modal__foot{flex-direction:column-reverse}
   .modal__foot .btn{width:100%}
 }
-@media print{.sidebar,.toolbar,.page__actions{display:none}}
+/* ---------------- Document imprimé / PDF ---------------- */
+#printArea{display:none}
+
+@media print{
+  @page{size:A4 portrait;margin:14mm 12mm}
+
+  .app,.toasts,.modal{display:none !important}
+  #printArea{display:block}
+
+  html,body{background:#fff;color:#000;font-size:10.5pt;line-height:1.45}
+
+  .pr-head{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+    padding-bottom:10px;border-bottom:2px solid #000;margin-bottom:16px;
+  }
+  .pr-shop{font-size:18pt;font-weight:700;letter-spacing:-.02em;margin-bottom:2px}
+  .pr-title{font-size:12pt;font-weight:600}
+  .pr-meta{font-size:9pt;color:#444;text-align:right;white-space:nowrap}
+
+  .pr-kpis{display:flex;gap:8px;margin-bottom:18px}
+  .pr-kpi{flex:1;border:1px solid #999;border-radius:4px;padding:8px 10px}
+  .pr-kpi span{display:block;font-size:8.5pt;color:#444;text-transform:uppercase;letter-spacing:.03em}
+  .pr-kpi b{display:block;font-size:13pt;margin-top:3px;white-space:nowrap}
+  .pr-kpi--strong{border-width:2px;border-color:#000}
+
+  .pr-section{margin-bottom:18px}
+  .pr-section > h2{
+    font-size:11pt;font-weight:700;margin-bottom:6px;
+    padding-bottom:3px;border-bottom:1px solid #000;
+  }
+
+  .pr-table{width:100%;border-collapse:collapse;font-size:9.5pt}
+  .pr-table thead{display:table-header-group}      /* en-tête répété à chaque page */
+  .pr-table tr{break-inside:avoid;page-break-inside:avoid}
+  .pr-table th{
+    text-align:left;font-size:8.5pt;text-transform:uppercase;letter-spacing:.03em;
+    padding:5px 6px;border-bottom:1px solid #000;background:#eee;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact;
+  }
+  .pr-table td{padding:5px 6px;border-bottom:1px solid #ccc;vertical-align:top}
+  .pr-table .num{text-align:right;white-space:nowrap}
+  .pr-table tfoot td{border-top:2px solid #000;border-bottom:0;font-weight:700;padding-top:7px}
+  .pr-sub{font-size:8.5pt;color:#555}
+  .pr-empty{font-size:9.5pt;color:#555;font-style:italic;padding:6px 0}
+
+  .pr-foot{
+    margin-top:22px;padding-top:8px;border-top:1px solid #999;
+    font-size:8.5pt;color:#555;display:flex;justify-content:space-between;gap:12px;
+  }
+}

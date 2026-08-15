@@ -649,6 +649,102 @@ function exportReportCsv() {
   toast('Rapport téléchargé', 'ok');
 }
 
+/* ---------- rapport imprimable / PDF ----------
+   Le document est construit dans #printArea, invisible à l'écran et seul
+   visible à l'impression. La tablette peut l'envoyer à une imprimante ou
+   choisir « Enregistrer au format PDF » dans la même fenêtre.
+------------------------------------------------------------------------ */
+function buildPrintReport(key) {
+  const r = monthReport(key);
+  const marge = r.revenue ? Math.round((r.profit / r.revenue) * 100) : 0;
+  const edite = new Date().toLocaleDateString('fr-FR',
+    { day: '2-digit', month: 'long', year: 'numeric' }) + ' à ' +
+    new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  const kpi = (label, value, strong) =>
+    `<div class="pr-kpi${strong ? ' pr-kpi--strong' : ''}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+
+  const ventes = r.articles.length ? `
+    <table class="pr-table">
+      <thead><tr>
+        <th>Article</th><th class="num">Vendus</th>
+        <th class="num">Chiffre d'affaires</th><th class="num">Coût d'achat</th><th class="num">Bénéfice</th>
+      </tr></thead>
+      <tbody>
+        ${r.articles.map(a => `<tr>
+          <td>${esc(a.name)}${a.size ? `<div class="pr-sub">${esc(a.size)}</div>` : ''}</td>
+          <td class="num">${num(a.qty)}</td>
+          <td class="num">${money(a.revenue)}</td>
+          <td class="num">${money(a.cost)}</td>
+          <td class="num">${money(a.revenue - a.cost)}</td>
+        </tr>`).join('')}
+      </tbody>
+      <tfoot><tr>
+        <td>TOTAL</td><td class="num">${num(r.itemsSold)}</td>
+        <td class="num">${money(r.revenue)}</td><td class="num">${money(r.cost)}</td>
+        <td class="num">${money(r.profit)}</td>
+      </tr></tfoot>
+    </table>`
+    : `<p class="pr-empty">Aucune vente enregistrée sur ce mois.</p>`;
+
+  const achats = r.suppliers.length ? `
+    <table class="pr-table">
+      <thead><tr><th>Fournisseur</th><th class="num">Articles entrés</th><th class="num">Valeur</th></tr></thead>
+      <tbody>${r.suppliers.map(s => `<tr>
+        <td>${esc(s.name)}</td><td class="num">${num(s.qty)}</td><td class="num">${money(s.value)}</td>
+      </tr>`).join('')}</tbody>
+      <tfoot><tr><td>TOTAL</td><td class="num"></td><td class="num">${money(r.purchases)}</td></tr></tfoot>
+    </table>`
+    : `<p class="pr-empty">Aucune entrée de stock sur ce mois.</p>`;
+
+  const pertes = r.losses.length ? `
+    <table class="pr-table">
+      <thead><tr><th>Date</th><th>Article</th><th class="num">Quantité</th><th>Motif</th></tr></thead>
+      <tbody>${r.losses.map(m => `<tr>
+        <td>${esc(new Date(m.date).toLocaleDateString('fr-FR'))}</td>
+        <td>${esc(m.productName)}</td>
+        <td class="num">−${num(m.qty)}</td>
+        <td>${esc(m.note || '—')}</td>
+      </tr>`).join('')}</tbody>
+      <tfoot><tr><td>TOTAL</td><td></td><td class="num"></td><td>${money(r.lossValue)}</td></tr></tfoot>
+    </table>`
+    : `<p class="pr-empty">Aucune sortie de stock sur ce mois.</p>`;
+
+  return `
+    <div class="pr-head">
+      <div>
+        <div class="pr-shop">${esc(state.settings.shopName)}</div>
+        <div class="pr-title">Rapport mensuel — ${esc(monthLabel(key))}</div>
+      </div>
+      <div class="pr-meta">Édité le ${esc(edite)}<br>${r.sales.length} vente${r.sales.length > 1 ? 's' : ''} · ${num(r.itemsSold)} article${r.itemsSold > 1 ? 's' : ''}</div>
+    </div>
+
+    <div class="pr-kpis">
+      ${kpi("Chiffre d'affaires", money(r.revenue))}
+      ${kpi('Coût des articles vendus', money(r.cost))}
+      ${kpi(`Bénéfice (marge ${marge} %)`, money(r.profit), true)}
+      ${kpi('Achats du mois', money(r.purchases))}
+    </div>
+
+    <div class="pr-section"><h2>Détail des ventes</h2>${ventes}</div>
+    <div class="pr-section"><h2>Achats par fournisseur</h2>${achats}</div>
+    <div class="pr-section"><h2>Sorties et pertes</h2>${pertes}</div>
+
+    <div class="pr-foot">
+      <span>${esc(state.settings.shopName)} — rapport de gestion de stock</span>
+      <span>${esc(monthLabel(key))}</span>
+    </div>`;
+}
+
+function printReport(asPdf) {
+  const key = $('#reportMonth').value;
+  if (!key) { toast('Aucun mois à imprimer', 'err'); return; }
+  $('#printArea').innerHTML = buildPrintReport(key);
+  if (asPdf) toast('Choisissez « Enregistrer au format PDF » comme destination');
+  // laisse le temps au navigateur d'appliquer la mise en page avant d'ouvrir la fenêtre
+  setTimeout(() => window.print(), asPdf ? 700 : 120);
+}
+
 function fillSettingsForm() {
   $('#setShopName').value = state.settings.shopName;
   $('#setCurrency').value = state.settings.currency;
@@ -1166,6 +1262,8 @@ function bind() {
   $('#posSearch').addEventListener('input', renderPos);
   $('#reportMonth').addEventListener('change', renderReports);
   $('#btnExportReport').onclick = exportReportCsv;
+  $('#btnPrintReport').onclick = () => printReport(false);
+  $('#btnPdfReport').onclick = () => printReport(true);
 
   // actions principales
   $('#btnNewProduct').onclick = () => openProductModal(null);

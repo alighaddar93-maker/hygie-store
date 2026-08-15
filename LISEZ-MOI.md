@@ -94,6 +94,19 @@ regroupés par fournisseur et les pertes.
 Le coût est **figé au moment de la vente** : changer un prix d'achat aujourd'hui
 ne fausse pas les bénéfices des mois passés.
 
+Trois formats de sortie :
+
+| Bouton | Résultat |
+|---|---|
+| **Excel** | Fichier `.csv` ouvrable dans Excel, pour retravailler les chiffres |
+| **PDF** | Ouvre la fenêtre d'impression → choisir **« Enregistrer au format PDF »** comme destination |
+| **Imprimer** | Ouvre la fenêtre d'impression → choisir l'imprimante |
+
+Le PDF et l'impression utilisent la même mise en page A4 : en-tête avec le nom
+de la boutique et le mois, les 4 chiffres clés encadrés, le détail des ventes
+avec ligne TOTAL, les achats par fournisseur et les pertes. Sur plusieurs
+pages, l'en-tête des tableaux se répète automatiquement.
+
 ### Photos
 
 Chaque article accepte une photo, prise avec la caméra de la tablette ou
